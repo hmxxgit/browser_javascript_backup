@@ -27,7 +27,7 @@
 
 ## Composer 约束
 
-- 首页 composer 常显；具体会话页允许自动隐藏。
+- 初始及首页 composer 常显；具体会话页仅真实鼠标左键点击输入框上方的非交互区域时隐藏，滚动和路由变化不会隐藏。
 - 隐藏态同时使用视觉样式和 `inert`，避免键盘焦点进入不可见控件。
 - 点击 composer、其 dock 空白区以及挂到 `body` 的 dialog/menu/listbox portal
   不应隐藏 composer。

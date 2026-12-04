@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.64
+// @version      1.4.65
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -922,7 +922,7 @@
     function injectIntegratedLayoutCss() {
         const style = document.createElement("style");
         style.setAttribute("data-tm-chatgpt-integrated-layout-css", "true");
-        style.textContent = "/* =========================================================\n   ChatGPT 网页版自定义样式\n   =========================================================\n\n   本 CSS 只负责：\n\n   1. 聊天正文宽度\n   2. 底部输入框宽度\n   3. 聊天正文字体\n   4. 输入框字体\n   5. 标题字体\n   6. 代码字体\n   7. 表格、长链接等排版\n\n   注意：\n\n   输入框自动隐藏、\n   阅读状态底部透明、\n   ChatGPT can make mistakes 提示隐藏\n\n   全部交给 Tampermonkey 脚本处理。\n\n   Stylus 不再控制：\n   opacity\n   transform\n   display\n   background\n   box-shadow\n\n   这样可以避免两个脚本互相冲突。\n   ========================================================= */\n\n\n\n/* =========================================================\n   一、参数区\n   =========================================================\n\n   所有默认值都在脚本顶部的 DEFAULT_CONFIG 里，\n   实际生效值由 applyUserConfigCssVariables() 以内联变量写入。\n   修改请改 DEFAULT_CONFIG，或使用“自定义配置”面板。\n   ========================================================= */\n\n/* 参数区 CSS 变量由 applyUserConfigCssVariables() 内联注入，此处不再重复声明。 */\n\n\n\n/* =========================================================\n   二、聊天正文区域加宽\n   ========================================================= */\n\n\n/*\n * ChatGPT 内部很多容器使用 max-w-* 限制宽度。\n *\n * 这里统一覆盖。\n */\nmain [class*=\"max-w-\"],\nmain .mx-auto {\n\n    max-width: var(--chatgpt-content-width) !important;\n}\n\n\n\n/*\n * 新版 ChatGPT 每条消息通常都有：\n *\n * data-message-author-role=\"assistant\"\n * data-message-author-role=\"user\"\n *\n * 直接调整消息区域宽度。\n */\nmain [data-message-author-role] {\n\n    max-width: var(--chatgpt-content-width) !important;\n}\n\n\n\n/*\n * 兼容部分旧版 / 特殊页面结构。\n */\nmain article {\n\n    max-width: var(--chatgpt-content-width) !important;\n}\n\n\n\n/* =========================================================\n   三、底部输入框宽度\n   =========================================================\n\n   注意：\n\n   这里只改宽度。\n\n   不修改：\n   opacity\n   transform\n   display\n   background\n   box-shadow\n\n   因为这些状态现在由 Tampermonkey 负责。\n   ========================================================= */\n\n\n/*\n * Tampermonkey 已经识别出来的真正输入框。\n *\n * 这个选择器优先级最高、最准确。\n */\nform[data-tm-chatgpt-composer=\"true\"] {\n\n    max-width: var(--chatgpt-composer-width) !important;\n}\n\n\n\n/*\n * ChatGPT 新版可能使用 composer 标记。\n *\n * 作为 Tampermonkey 标记尚未建立时的兜底。\n */\nmain [data-testid=\"composer\"],\nmain [class*=\"composer\"] {\n\n    max-width: var(--chatgpt-composer-width) !important;\n}\n\n\n\n/*\n * 普通 form 作为最后兜底。\n *\n * 不设置任何显示/隐藏效果。\n */\nmain form {\n\n    max-width: var(--chatgpt-composer-width) !important;\n}\n\n\n\n/* =========================================================\n   四、聊天正文普通字体\n   ========================================================= */\n\n\n/*\n * 普通段落和列表。\n *\n * p\n * = 普通段落\n *\n * li\n * = 列表项目\n *\n * ol\n * = 有序列表\n *\n * ul\n * = 无序列表\n *\n * blockquote\n * = 引用\n *\n * table / th / td\n * = 表格\n */\n\nmain [data-message-author-role] p,\nmain [data-message-author-role] li,\nmain [data-message-author-role] ol,\nmain [data-message-author-role] ul,\nmain [data-message-author-role] blockquote,\nmain [data-message-author-role] table,\nmain [data-message-author-role] th,\nmain [data-message-author-role] td,\n\nmain article p,\nmain article li,\nmain article ol,\nmain article ul,\nmain article blockquote,\nmain article table,\nmain article th,\nmain article td {\n\n    font-size:\n        var(--chatgpt-message-font-size)\n        !important;\n\n    line-height:\n        var(--chatgpt-message-line-height)\n        !important;\n}\n\n\n\n/* =========================================================\n   五、Markdown / Prose 容器字体\n   =========================================================\n\n   ChatGPT 回答正文通常会被包在 Markdown / Prose 容器中。\n\n   这里作为字体设置的第二层保障。\n   ========================================================= */\n\nmain [data-message-author-role] .markdown,\nmain [data-message-author-role] .prose,\n\nmain article .markdown,\nmain article .prose {\n\n    font-size:\n        var(--chatgpt-message-font-size)\n        !important;\n\n    line-height:\n        var(--chatgpt-message-line-height)\n        !important;\n}\n\n\n\n/* =========================================================\n   六、一级标题 H1\n   ========================================================= */\n\nmain [data-message-author-role] h1,\nmain article h1 {\n\n    font-size:\n        var(--chatgpt-h1-size)\n        !important;\n\n    line-height:\n        1.35\n        !important;\n}\n\n\n\n/* =========================================================\n   七、二级标题 H2\n   ========================================================= */\n\nmain [data-message-author-role] h2,\nmain article h2 {\n\n    font-size:\n        var(--chatgpt-h2-size)\n        !important;\n\n    line-height:\n        1.4\n        !important;\n}\n\n\n\n/* =========================================================\n   八、三级标题 H3\n   ========================================================= */\n\nmain [data-message-author-role] h3,\nmain article h3 {\n\n    font-size:\n        var(--chatgpt-h3-size)\n        !important;\n\n    line-height:\n        1.45\n        !important;\n}\n\n\n\n/* =========================================================\n   九、代码块\n   ========================================================= */\n\n\n/*\n * pre\n *\n * 整个代码块外层。\n *\n * width: 100%\n * → 尽量占满正文区域。\n *\n * overflow-x: auto\n * → 一行代码太长时出现横向滚动，\n *   不会把整个网页撑宽。\n */\n\nmain pre {\n\n    width:\n        100%\n        !important;\n\n    max-width:\n        100%\n        !important;\n\n    font-size:\n        var(--chatgpt-code-font-size)\n        !important;\n\n    line-height:\n        1.55\n        !important;\n\n    overflow-x:\n        auto\n        !important;\n}\n\n\n\n/*\n * code\n *\n * 控制真正的代码文字。\n *\n * 包括：\n *\n * `行内代码`\n *\n * 和整块代码里的文字。\n */\n\nmain code,\nmain pre code {\n\n    font-size:\n        var(--chatgpt-code-font-size)\n        !important;\n}\n\n\n\n/* =========================================================\n   十、输入框字体\n   ========================================================= */\n\n\n/*\n * textarea\n *\n * 兼容旧版输入框。\n *\n *\n * [contenteditable=\"true\"]\n *\n * 兼容新版富文本输入框。\n */\n\nmain textarea,\n\nmain [contenteditable=\"true\"],\n\nmain [data-testid=\"composer\"] textarea,\n\nmain [class*=\"composer\"] textarea,\n\nform[data-tm-chatgpt-composer=\"true\"] textarea,\n\nform[data-tm-chatgpt-composer=\"true\"]\n[contenteditable=\"true\"] {\n\n    font-size:\n        var(--chatgpt-input-font-size)\n        !important;\n\n    line-height:\n        1.5\n        !important;\n}\n\n\n\n/* =========================================================\n   十一、表格\n   ========================================================= */\n\n\n/*\n * 表格内容很宽时允许横向滚动，\n * 防止整个页面被撑开。\n */\n\nmain table {\n\n    max-width:\n        100%\n        !important;\n}\n\n\n\n/* =========================================================\n   十二、防止长文字撑坏布局\n   ========================================================= */\n\n\n/*\n * 很长的网址、\n * 很长的英文字符串、\n * 随机字符串，\n *\n * 如果一行放不下，\n * 允许浏览器自动换行。\n */\n\nmain p,\nmain li,\nmain blockquote {\n\n    overflow-wrap:\n        anywhere\n        !important;\n}\n\n\n\n/* =========================================================\n   十三、图片和媒体防止超出正文\n   ========================================================= */\n\nmain [data-message-author-role] img,\nmain article img,\n\nmain [data-message-author-role] video,\nmain article video {\n\n    max-width:\n        100%\n        !important;\n\n    height:\n        auto\n        !important;\n}\n\n\n\n/* =========================================================\n   十四、与 Tampermonkey 自动隐藏脚本的兼容说明\n   =========================================================\n\n   下面这些样式，本 Stylus CSS 故意不设置：\n\n   opacity\n   transform\n   pointer-events\n   display\n   visibility\n\n   background\n   background-image\n   box-shadow\n   filter\n   backdrop-filter\n\n\n   原因：\n\n   Tampermonkey 脚本目前负责：\n\n   1. 输入框隐藏\n   2. 输入框弹出\n   3. 鼠标离开输入框立即隐藏\n   4. 阅读状态底部透明\n   5. 隐藏：\n      ChatGPT can make mistakes.\n      Check important info.\n\n   因此：\n\n   Stylus = 页面排版\n\n   Tampermonkey = 输入框动态行为\n\n   两者职责分离，避免互相冲突。\n   ========================================================= */\n\n\n/* =========================================================\n   用户提问字体大小\n   ========================================================= */\n\n/* 只调整你自己发送的消息 */\nmain [data-message-author-role=\"user\"],\nmain [data-message-author-role=\"user\"] * {\n    font-size: var(--chatgpt-user-message-font-size) !important;\n    line-height: var(--chatgpt-user-message-line-height) !important;\n}\n\n\n/* =========================================================\n   用户提问气泡宽度\n   ========================================================= */\n\n/* 整个用户消息容器靠右 */\nmain [data-message-author-role=\"user\"] {\n    display: flex !important;\n    justify-content: flex-end !important;\n    min-width: 0 !important;\n}\n\n\n/* 用户提问气泡本身限制宽度 */\nmain [data-message-author-role=\"user\"] > div {\n    max-width: var(--chatgpt-user-bubble-max-width) !important;\n    width: fit-content !important;\n    min-width: 0 !important;\n    box-sizing: border-box !important;\n    overflow-wrap: anywhere !important;\n    word-break: break-word !important;\n}\n\n\n/* 用户提问中的长链接 / 长字符串正常换行 */\nmain [data-message-author-role=\"user\"] p,\nmain [data-message-author-role=\"user\"] a,\nmain [data-message-author-role=\"user\"] span {\n    max-width: 100% !important;\n    min-width: 0 !important;\n    overflow-wrap: anywhere !important;\n    word-break: break-word !important;\n}\n";
+        style.textContent = "/* =========================================================\n   ChatGPT 网页版自定义样式\n   =========================================================\n\n   本 CSS 只负责：\n\n   1. 聊天正文宽度\n   2. 底部输入框宽度\n   3. 聊天正文字体\n   4. 输入框字体\n   5. 标题字体\n   6. 代码字体\n   7. 表格、长链接等排版\n\n   注意：\n\n   输入框自动隐藏、\n   阅读状态底部透明、\n   ChatGPT can make mistakes 提示隐藏\n\n   全部交给 Tampermonkey 脚本处理。\n\n   Stylus 不再控制：\n   opacity\n   transform\n   display\n   background\n   box-shadow\n\n   这样可以避免两个脚本互相冲突。\n   ========================================================= */\n\n\n\n/* =========================================================\n   一、参数区\n   =========================================================\n\n   所有默认值都在脚本顶部的 DEFAULT_CONFIG 里，\n   实际生效值由 applyUserConfigCssVariables() 以内联变量写入。\n   修改请改 DEFAULT_CONFIG，或使用“自定义配置”面板。\n   ========================================================= */\n\n/* 参数区 CSS 变量由 applyUserConfigCssVariables() 内联注入，此处不再重复声明。 */\n\n\n\n/* =========================================================\n   二、聊天正文区域加宽\n   ========================================================= */\n\n\n/*\n * ChatGPT 内部很多容器使用 max-w-* 限制宽度。\n *\n * 这里统一覆盖。\n */\nmain [class*=\"max-w-\"],\nmain .mx-auto {\n\n    max-width: var(--chatgpt-content-width) !important;\n}\n\n\n\n/*\n * 新版 ChatGPT 每条消息通常都有：\n *\n * data-message-author-role=\"assistant\"\n * data-message-author-role=\"user\"\n *\n * 直接调整消息区域宽度。\n */\nmain [data-message-author-role] {\n\n    max-width: var(--chatgpt-content-width) !important;\n}\n\n\n\n/*\n * 兼容部分旧版 / 特殊页面结构。\n */\nmain article {\n\n    max-width: var(--chatgpt-content-width) !important;\n}\n\n\n\n/* =========================================================\n   三、底部输入框宽度\n   =========================================================\n\n   注意：\n\n   这里只改宽度。\n\n   不修改：\n   opacity\n   transform\n   display\n   background\n   box-shadow\n\n   因为这些状态现在由 Tampermonkey 负责。\n   ========================================================= */\n\n\n/*\n * Tampermonkey 已经识别出来的真正输入框。\n *\n * 这个选择器优先级最高、最准确。\n */\nform[data-tm-chatgpt-composer=\"true\"] {\n\n    max-width: var(--chatgpt-composer-width) !important;\n}\n\n\n\n/*\n * ChatGPT 新版可能使用 composer 标记。\n *\n * 作为 Tampermonkey 标记尚未建立时的兜底。\n */\nmain [data-testid=\"composer\"],\nmain [class*=\"composer\"] {\n\n    max-width: var(--chatgpt-composer-width) !important;\n}\n\n\n\n/*\n * 普通 form 作为最后兜底。\n *\n * 不设置任何显示/隐藏效果。\n */\nmain form {\n\n    max-width: var(--chatgpt-composer-width) !important;\n}\n\n\n\n/* =========================================================\n   四、聊天正文普通字体\n   ========================================================= */\n\n\n/*\n * 普通段落和列表。\n *\n * p\n * = 普通段落\n *\n * li\n * = 列表项目\n *\n * ol\n * = 有序列表\n *\n * ul\n * = 无序列表\n *\n * blockquote\n * = 引用\n *\n * table / th / td\n * = 表格\n */\n\nmain [data-message-author-role] p,\nmain [data-message-author-role] li,\nmain [data-message-author-role] ol,\nmain [data-message-author-role] ul,\nmain [data-message-author-role] blockquote,\nmain [data-message-author-role] table,\nmain [data-message-author-role] th,\nmain [data-message-author-role] td,\n\nmain article p,\nmain article li,\nmain article ol,\nmain article ul,\nmain article blockquote,\nmain article table,\nmain article th,\nmain article td {\n\n    font-size:\n        var(--chatgpt-message-font-size)\n        !important;\n\n    line-height:\n        var(--chatgpt-message-line-height)\n        !important;\n}\n\n\n\n/* =========================================================\n   五、Markdown / Prose 容器字体\n   =========================================================\n\n   ChatGPT 回答正文通常会被包在 Markdown / Prose 容器中。\n\n   这里作为字体设置的第二层保障。\n   ========================================================= */\n\nmain [data-message-author-role] .markdown,\nmain [data-message-author-role] .prose,\n\nmain article .markdown,\nmain article .prose {\n\n    font-size:\n        var(--chatgpt-message-font-size)\n        !important;\n\n    line-height:\n        var(--chatgpt-message-line-height)\n        !important;\n}\n\n\n\n/* =========================================================\n   六、一级标题 H1\n   ========================================================= */\n\nmain [data-message-author-role] h1,\nmain article h1 {\n\n    font-size:\n        var(--chatgpt-h1-size)\n        !important;\n\n    line-height:\n        1.35\n        !important;\n}\n\n\n\n/* =========================================================\n   七、二级标题 H2\n   ========================================================= */\n\nmain [data-message-author-role] h2,\nmain article h2 {\n\n    font-size:\n        var(--chatgpt-h2-size)\n        !important;\n\n    line-height:\n        1.4\n        !important;\n}\n\n\n\n/* =========================================================\n   八、三级标题 H3\n   ========================================================= */\n\nmain [data-message-author-role] h3,\nmain article h3 {\n\n    font-size:\n        var(--chatgpt-h3-size)\n        !important;\n\n    line-height:\n        1.45\n        !important;\n}\n\n\n\n/* =========================================================\n   九、代码块\n   ========================================================= */\n\n\n/*\n * pre\n *\n * 整个代码块外层。\n *\n * width: 100%\n * → 尽量占满正文区域。\n *\n * overflow-x: auto\n * → 一行代码太长时出现横向滚动，\n *   不会把整个网页撑宽。\n */\n\nmain pre {\n\n    width:\n        100%\n        !important;\n\n    max-width:\n        100%\n        !important;\n\n    font-size:\n        var(--chatgpt-code-font-size)\n        !important;\n\n    line-height:\n        1.55\n        !important;\n\n    overflow-x:\n        auto\n        !important;\n}\n\n\n\n/*\n * code\n *\n * 控制真正的代码文字。\n *\n * 包括：\n *\n * `行内代码`\n *\n * 和整块代码里的文字。\n */\n\nmain code,\nmain pre code {\n\n    font-size:\n        var(--chatgpt-code-font-size)\n        !important;\n}\n\n\n\n/* =========================================================\n   十、输入框字体\n   ========================================================= */\n\n\n/*\n * textarea\n *\n * 兼容旧版输入框。\n *\n *\n * [contenteditable=\"true\"]\n *\n * 兼容新版富文本输入框。\n */\n\nmain textarea,\n\nmain [contenteditable=\"true\"],\n\nmain [data-testid=\"composer\"] textarea,\n\nmain [class*=\"composer\"] textarea,\n\nform[data-tm-chatgpt-composer=\"true\"] textarea,\n\nform[data-tm-chatgpt-composer=\"true\"]\n[contenteditable=\"true\"] {\n\n    font-size:\n        var(--chatgpt-input-font-size)\n        !important;\n\n    line-height:\n        1.5\n        !important;\n}\n\n\n\n/* =========================================================\n   十一、表格\n   ========================================================= */\n\n\n/*\n * 表格内容很宽时允许横向滚动，\n * 防止整个页面被撑开。\n */\n\nmain table {\n\n    max-width:\n        100%\n        !important;\n}\n\n\n\n/* =========================================================\n   十二、防止长文字撑坏布局\n   ========================================================= */\n\n\n/*\n * 很长的网址、\n * 很长的英文字符串、\n * 随机字符串，\n *\n * 如果一行放不下，\n * 允许浏览器自动换行。\n */\n\nmain p,\nmain li,\nmain blockquote {\n\n    overflow-wrap:\n        anywhere\n        !important;\n}\n\n\n\n/* =========================================================\n   十三、图片和媒体防止超出正文\n   ========================================================= */\n\nmain [data-message-author-role] img,\nmain article img,\n\nmain [data-message-author-role] video,\nmain article video {\n\n    max-width:\n        100%\n        !important;\n\n    height:\n        auto\n        !important;\n}\n\n\n\n/* =========================================================\n   十四、与 Tampermonkey 自动隐藏脚本的兼容说明\n   =========================================================\n\n   下面这些样式，本 Stylus CSS 故意不设置：\n\n   opacity\n   transform\n   pointer-events\n   display\n   visibility\n\n   background\n   background-image\n   box-shadow\n   filter\n   backdrop-filter\n\n\n   原因：\n\n   Tampermonkey 脚本目前负责：\n\n   1. 输入框隐藏\n   2. 输入框弹出\n   3. 鼠标点击输入框上方的非交互区域时隐藏\n   4. 阅读状态底部透明\n   5. 隐藏：\n      ChatGPT can make mistakes.\n      Check important info.\n\n   因此：\n\n   Stylus = 页面排版\n\n   Tampermonkey = 输入框动态行为\n\n   两者职责分离，避免互相冲突。\n   ========================================================= */\n\n\n/* =========================================================\n   用户提问字体大小\n   ========================================================= */\n\n/* 只调整你自己发送的消息 */\nmain [data-message-author-role=\"user\"],\nmain [data-message-author-role=\"user\"] * {\n    font-size: var(--chatgpt-user-message-font-size) !important;\n    line-height: var(--chatgpt-user-message-line-height) !important;\n}\n\n\n/* =========================================================\n   用户提问气泡宽度\n   ========================================================= */\n\n/* 整个用户消息容器靠右 */\nmain [data-message-author-role=\"user\"] {\n    display: flex !important;\n    justify-content: flex-end !important;\n    min-width: 0 !important;\n}\n\n\n/* 用户提问气泡本身限制宽度 */\nmain [data-message-author-role=\"user\"] > div {\n    max-width: var(--chatgpt-user-bubble-max-width) !important;\n    width: fit-content !important;\n    min-width: 0 !important;\n    box-sizing: border-box !important;\n    overflow-wrap: anywhere !important;\n    word-break: break-word !important;\n}\n\n\n/* 用户提问中的长链接 / 长字符串正常换行 */\nmain [data-message-author-role=\"user\"] p,\nmain [data-message-author-role=\"user\"] a,\nmain [data-message-author-role=\"user\"] span {\n    max-width: 100% !important;\n    min-width: 0 !important;\n    overflow-wrap: anywhere !important;\n    word-break: break-word !important;\n}\n";
         /*
          * 旧整合样式里的通配 max-w-/mx-auto 规则过宽；在同一 style 末尾
          * 撤销它，并只对白名单正文宽度类和消息容器应用配置宽度。
@@ -1209,7 +1209,7 @@
 
     /*
      * =========================================================
-     * ChatGPT Custom UI v1.4.62
+     * ChatGPT Custom UI v1.4.65
      *
      * 模块 1：输入框自动隐藏 + 首页常显 + 控件保护 + 删除免责声明
      * 模块 2：跳到底部箭头智能显示
@@ -1494,7 +1494,6 @@
 
     let lastRoute = getSharedRouteKey();
 
-    let lastPageWasConversation = isConversationPage();
 
     let composerRevealSuppressed = false;
 
@@ -1540,39 +1539,11 @@
     }
 
 
-    /*
-     * 新对话首次发送后，ChatGPT 会从首页切到 /c/{id}。
-     * 此时鼠标通常仍停在页面底部；如果沿用普通的鼠标位置刷新，
-     * composer 会继续显示，它的原生 footer 阴影也会盖住首轮回复末尾。
-     *
-     * 进入首个具体会话时直接切到阅读状态，并禁止旧鼠标位置重新 reveal。
-     * 新 composer 随后挂载时，refreshComposer 会继承 body 上的隐藏状态。
-     */
+    // 路由切换不能代替用户点击来隐藏输入框。
     function handleComposerRouteChange(route) {
-
-        const isConversation =
-            isConversationPage();
-
-        const startedNewConversation =
-            !lastPageWasConversation
-            && isConversation;
-
-
         lastRoute = route;
-        lastPageWasConversation = isConversation;
-
-
-        if (startedNewConversation) {
-
-            hideComposer(false, true);
-
-            return;
-        }
-
-
         updatePageState();
     }
-
 
 
     /* =========================================================
@@ -3175,7 +3146,7 @@
 
     function hideComposer(preserveScroll = true, suppressReveal = false) {
 
-        // 点击/滚动隐藏后，DOM 更新不能复用发送时的底部鼠标位置来重新显示。
+        // 点击隐藏后，DOM 更新不能复用发送时的底部鼠标位置来重新显示。
         // 只有下一次真实鼠标移动到触发区才允许 reveal。
         lastMouseY = null;
 
@@ -3279,7 +3250,7 @@
          * 如果暂时不知道鼠标位置：
          * 保持当前状态，不强制隐藏。
          *
-         * 隐藏只允许由「点击 composer 外部」触发。
+         * 隐藏只允许由「点击 composer 上方的非交互区域」触发。
          */
         if (
             clientY === null
@@ -3962,47 +3933,6 @@
 
 
     /* =========================================================
-       二十四-C、监听滚轮滚动（向上滚动隐藏输入框）
-       ========================================================= */
-
-    document.addEventListener(
-        "wheel",
-
-        event => {
-
-            if (!shouldAutoHideComposer()) {
-                return;
-            }
-
-            if (!composerVisible) {
-                return;
-            }
-
-            const target = event.target;
-
-            // 滚轮发生在输入框内部时，绝对不隐藏（保护打字/编辑）
-            if (
-                currentComposer?.contains(target)
-                || currentDock?.contains(target)
-            ) {
-                return;
-            }
-
-            // 仅向上滚动（deltaY < 0）时隐藏
-            if (event.deltaY < 0) {
-                // 滚轮默认动作尚未执行，不能锁回动作前的 scrollTop。
-                hideComposer(false, true);
-            }
-        },
-
-        {
-            passive: true
-        }
-    );
-
-
-
-    /* =========================================================
        二十四、鼠标离开网页
        ========================================================= */
 
@@ -4031,104 +3961,38 @@
              * 对话页：
              * 鼠标离开网页本身不触发隐藏。
              *
-             * 隐藏只允许由「点击 composer 外部」触发。
+             * 隐藏只允许由「点击 composer 上方的非交互区域」触发。
              */
         }
     );
 
 
 
-    /* =========================================================
-       二十四-B、点击 composer 外部隐藏
-       =========================================================
+    /* 只有真实的鼠标左键点击输入框上方的非交互区域才能隐藏。 */
+    document.addEventListener("click", event => {
+        if (!shouldAutoHideComposer() || !composerVisible ||
+            !event.isTrusted || event.pointerType !== "mouse" ||
+            event.button !== 0 || event.detail === 0) return;
 
-       行为规则：
+        const target = event.target instanceof Element
+            ? event.target : event.target?.parentElement;
+        if (!target) return;
 
-       mousemove 只有显示 composer 的权限，
-       没有隐藏 composer 的权限。
+        const composer = getComposer();
+        if (!composer || !composer.isConnected) return;
+        markComposerStructure(composer);
+        if (composer.contains(target) || currentDock?.contains(target)) return;
+        if (event.clientY >= composer.getBoundingClientRect().top) return;
 
-       只有「点击 composer 外部」才能隐藏 composer。
+        // 原生控件和 portal 弹层的操作不应改变输入框状态。
+        if (target.closest(
+            'a, button, input, textarea, select, [contenteditable="true"], ' +
+            '[role="button"], [role="dialog"], [role="menu"], [role="listbox"], ' +
+            '[aria-modal="true"], [data-radix-popper-content-wrapper]'
+        )) return;
 
-       点击 composer 自身或其内部任意控件：
-       textarea
-       contenteditable
-       发送按钮
-       附件按钮
-       + 按钮
-       麦克风
-       语音按钮
-       模型选择器
-       工具按钮
-       其他原生控件
-
-       都不会隐藏。
-
-       使用捕获阶段的 pointerdown 而不是 click：
-       触发更早，也不会被新版正文层的 stopPropagation 拦截。
-
-       首页 / 新建聊天：
-       composer 始终显示，点击外部不隐藏。
-       ========================================================= */
-
-    document.addEventListener(
-        "pointerdown",
-
-        event => {
-
-            if (!shouldAutoHideComposer()) {
-                return;
-            }
-
-            const target =
-                event.target instanceof Element
-                    ? event.target
-                    : event.target?.parentElement;
-
-            if (!target) {
-                return;
-            }
-
-            // 点击时先标记当前真正的表单，不依赖上一次路由刷新时的缓存。
-            const composer = getComposer();
-            if (composer) markComposerStructure(composer);
-
-            // 1. 点击输入框内部 → 不隐藏
-            if (composer?.contains(target) || currentDock?.contains(target)) return;
-
-            // Portal 浮层挂在 body 下，但仍属于 composer 的交互流程。
-            if (target.closest(
-                '[role="dialog"], [role="menu"], [role="listbox"], ' +
-                '[aria-modal="true"], [data-radix-popper-content-wrapper]'
-            )) {
-                return;
-            }
-
-            // 2. 点击聊天正文区域（main）
-            const mainEl = document.querySelector('main');
-            if (mainEl && mainEl.contains(target)) {
-                // 如果点击的是链接、按钮、输入框等交互元素，不隐藏（避免打断操作）
-                if (
-                    target.closest('a') ||
-                    target.closest('button') ||
-                    target.closest('[role="button"]') ||
-                    target.closest('input') ||
-                    target.closest('textarea')
-                ) {
-                    return;
-                }
-                // 否则点击正文文字、空白、代码、图片等 → 隐藏
-                hideComposer(true, true);
-                return;
-            }
-
-            // 3. 点击其他区域（侧边栏、顶部导航等）也隐藏
-            hideComposer(true, true);
-        },
-        {
-            passive: true,
-            capture: true
-        }
-    );
+        hideComposer(true, true);
+    }, { capture: true, passive: true });
 
 
 
@@ -4422,6 +4286,7 @@
     removeCookiePreferences();
 
 
+    showComposer();
     setupComposer();
 
 

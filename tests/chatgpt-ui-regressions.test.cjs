@@ -211,80 +211,44 @@ test('keeps native footer and sticky gradient layers clear while the composer is
     }
 });
 
-test('starting a new conversation hides the composer and clears its footer shadow', async () => {
+test('starting a conversation keeps the composer visible', async () => {
     const browser = await launchBrowser();
     try {
         const page = await createPage(browser, 'https://chatgpt.com/');
-
-        await page.mouse.move(640, 795);
-        await page.waitForFunction(() => document.body.classList.contains('tm-chatgpt-composer-visible'));
-
         await page.evaluate(() => history.pushState({}, '', '/c/first-turn'));
-        await page.waitForFunction(() => !document.body.classList.contains('tm-chatgpt-composer-visible'));
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('form')).visibility === 'hidden');
-
-        const state = await page.evaluate(() => {
-            const form = document.querySelector('form');
-            const dockStyle = getComputedStyle(document.querySelector('#dock'));
-            return {
-                formVisibility: getComputedStyle(form).visibility,
-                formInert: form.inert,
-                dockBackgroundImage: dockStyle.backgroundImage,
-                dockBoxShadow: dockStyle.boxShadow
-            };
-        });
-
-        assert.deepEqual(state, {
-            formVisibility: 'hidden',
-            formInert: true,
-            dockBackgroundImage: 'none',
-            dockBoxShadow: 'none'
-        });
-    } finally {
-        await browser.close();
-    }
+        await page.waitForTimeout(400);
+        assert.equal(await page.locator('form').evaluate(el => getComputedStyle(el).visibility), 'visible');
+        assert.equal(await page.locator('form').evaluate(el => el.inert), false);
+    } finally { await browser.close(); }
 });
 
-test('composer keeps portal and dock interactions, suppresses immediate reveal, and is unfocusable while hidden', async () => {
+test('only a real mouse click above the composer hides it', async () => {
     const browser = await launchBrowser();
     try {
         const page = await createPage(browser);
-
-        await page.mouse.move(640, 795);
-        await page.waitForFunction(() => document.body.classList.contains('tm-chatgpt-composer-visible'));
-        await page.locator('#menu-item').dispatchEvent('pointerdown');
-        assert.equal(await page.evaluate(() => document.body.classList.contains('tm-chatgpt-composer-visible')), true);
-
-        await page.evaluate(() => {
-            document.querySelector('#content').dispatchEvent(new PointerEvent('pointerdown', {
-                bubbles: true,
-                clientY: 760
-            }));
-            document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientY: 761 }));
-        });
+        const visible = () => page.evaluate(() => document.body.classList.contains('tm-chatgpt-composer-visible'));
+        assert.equal(await visible(), true);
+        await page.mouse.move(640, 350);
+        await page.mouse.wheel(0, -200);
+        await page.locator('#menu-item').click();
+        await page.evaluate(() => document.querySelector('#content').click());
         await page.waitForTimeout(200);
-        assert.equal(await page.evaluate(() => document.body.classList.contains('tm-chatgpt-composer-visible')), false);
-
-        const hiddenState = await page.evaluate(() => {
-            const textarea = document.querySelector('#prompt-textarea');
-            textarea.focus();
-            const form = textarea.closest('form');
-            return {
-                focused: document.activeElement === textarea,
-                visibility: getComputedStyle(form).visibility,
-                inert: form.inert
-            };
-        });
-        assert.deepEqual(hiddenState, { focused: false, visibility: 'hidden', inert: true });
-
+        assert.equal(await visible(), true);
+        await page.mouse.click(1000, 790); // dock area, below the composer top
+        assert.equal(await visible(), true);
+        await page.mouse.click(640, 300);
+        await page.waitForFunction(() => !document.body.classList.contains('tm-chatgpt-composer-visible'));
+        await page.waitForTimeout(200);
+        assert.deepEqual(await page.locator('form').evaluate(el => ({ inert: el.inert, visibility: getComputedStyle(el).visibility })), { inert: true, visibility: 'hidden' });
+        await page.evaluate(() => document.querySelector('#content').append(' updated'));
+        await page.waitForTimeout(100);
+        assert.equal(await visible(), false);
         await page.mouse.move(640, 500);
         await page.mouse.move(640, 795);
         await page.waitForFunction(() => document.body.classList.contains('tm-chatgpt-composer-visible'));
-        await page.locator('#dock').dispatchEvent('pointerdown', { clientX: 1000, clientY: 790 });
-        assert.equal(await page.evaluate(() => document.body.classList.contains('tm-chatgpt-composer-visible')), true);
-    } finally {
-        await browser.close();
-    }
+        await page.locator('#prompt-textarea').click();
+        assert.equal(await visible(), true);
+    } finally { await browser.close(); }
 });
 
 test('sidebar wheel does not activate the conversation scroll arrow', async () => {
