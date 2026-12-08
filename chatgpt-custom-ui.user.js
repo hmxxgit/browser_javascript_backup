@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.65
+// @version      1.4.66
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -1052,17 +1052,15 @@
             max-width: none !important;
         }
 
-        /* DIL 将算法图渲染为 img，而非页面中的 svg 节点。
-         * 正文加宽时 width:100% 会按比例把图撑到数屏高。
-         * 限制图高并用 contain 完整显示，为标题、图例和操作区留出空间；
-         * 不限制普通照片、公式、视频或按钮图标。
+        /* 保留 DIL 为图表和小型示意图指定的宽度。
+         * 按视口比例限制全宽图表的高度，避免矮窗口把图中文字压得太小；
+         * 窄栏仍可按原比例缩小，过高的图则用 contain 完整显示。
          */
         [data-dil-message-id] img[data-d-component="svg"],
         main [data-message-author-role] img[data-d-component="svg"] {
             max-width: 100% !important;
-            width: 100% !important;
             height: auto !important;
-            max-height: clamp(120px, calc(100dvh - 400px), 560px) !important;
+            max-height: clamp(340px, 75dvh, 560px) !important;
             object-fit: contain !important;
         }
     `;
