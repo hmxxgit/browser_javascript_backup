@@ -53,6 +53,48 @@ async function createPage(browser, url = 'https://chatgpt.com/c/regression', ans
     return page;
 }
 
+test('widens the thread and composer while preserving native attachment and media limits', async () => {
+    const browser = await launchBrowser();
+    try {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        await page.setContent(`<!doctype html><style>
+            * { box-sizing: border-box; }
+            body { margin: 0; }
+            .mx-auto { margin-inline: auto; }
+            [class~="max-w-(--thread-body-max-width)"] {
+                --thread-content-max-width: 768px;
+                --thread-body-max-width: calc(var(--thread-content-max-width) + 32px);
+                max-width: var(--thread-body-max-width);
+                padding-inline: 16px;
+            }
+            .attachment { max-width: 320px; }
+            .media { max-width: 100%; }
+        </style><main>
+            <section id="thread" class="mx-auto max-w-(--thread-body-max-width)">
+                <div id="attachment" class="attachment max-w-[320px]">附件</div>
+                <div id="media" class="media mx-auto max-w-full" style="width:1600px">媒体</div>
+            </section>
+            <div id="composer" class="mx-auto max-w-(--thread-body-max-width)" data-thread-composer-backdrop="true">
+                <form><textarea id="prompt-textarea"></textarea></form>
+            </div>
+        </main>`);
+        await page.evaluate(() => {
+            window.GM_getValue = () => JSON.stringify({ contentWidth: 1100, composerWidth: 900 });
+        });
+        await page.addScriptTag({ path: script });
+
+        assert.equal((await page.locator('#thread').boundingBox()).width, 1132);
+        assert.equal((await page.locator('#composer').boundingBox()).width, 932);
+        assert.equal((await page.locator('#attachment').boundingBox()).width, 320);
+        assert.equal((await page.locator('#media').boundingBox()).width, 1100);
+
+        await page.setViewportSize({ width: 375, height: 720 });
+        assert.equal((await page.locator('#thread').boundingBox()).width, 375);
+        assert.equal((await page.locator('#composer').boundingBox()).width, 375);
+        assert.equal((await page.locator('#media').boundingBox()).width, 343);
+    } finally { await browser.close(); }
+});
+
 test('marks the latest top actions when ChatGPT replaces buttons before a scheduled scan', async () => {
     const browser = await launchBrowser();
     try {
