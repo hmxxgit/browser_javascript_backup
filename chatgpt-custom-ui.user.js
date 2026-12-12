@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.69
+// @version      1.4.70
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -1099,7 +1099,10 @@
         ${dilDiagramColumn} > [data-d-component="caption"] {
             font-size: calc(0.85 * var(--chatgpt-message-font-size)) !important;
         }
-        ${dilDiagramColumn} + ${dilDiagramNotes} > [data-d-component="caption"] {
+        /* 并排图的说明和色块图、SVG 图下方的图注跟随正文设置。 */
+        ${dilDiagramColumn} + ${dilDiagramNotes} > [data-d-component="caption"],
+        main [data-dil-response] [data-d-component="box"] >
+            :is([data-d-component="row"], img[data-d-component="svg"]) + [data-d-component="caption"] {
             font-size: var(--chatgpt-message-font-size) !important;
             line-height: var(--chatgpt-message-line-height) !important;
         }

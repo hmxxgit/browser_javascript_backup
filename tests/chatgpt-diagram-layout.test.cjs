@@ -110,7 +110,18 @@ test('DIL block diagrams give labels room and use the configured font for explan
                     <span id="description" data-d-component="caption"><span>整个用户区由一道用户程序独占，剩余空间无法分配给其他程序。</span></span>
                 </div>
             </div>
-            <div data-d-component="box"><span id="ordinary-caption" data-d-component="caption">普通图注</span></div>
+            <div data-d-component="box" data-d-direction="col" data-d-has-border>
+                <div data-d-component="row" data-d-direction="row" data-d-has-height style="height:65px">
+                    <div data-d-component="box" style="width:75%">3MB</div>
+                    <div data-d-component="box" style="flex:1">1MB</div>
+                </div>
+                <span data-d-component="caption" data-d-size="lg"><span id="row-caption" data-d-stream-run>整个分区已经分配给进程，剩余空间不能分配给其他进程。</span></span>
+            </div>
+            <div data-d-component="box">
+                <img data-d-component="svg" alt="示意图">
+                <span id="svg-caption" data-d-component="caption">示意图说明</span>
+            </div>
+            <div data-d-component="box"><span id="ordinary-caption" data-d-component="caption">组件标签</span></div>
         </div></div></main>`);
         await page.evaluate(() => {
             window.GM_getValue = () => '{"messageFontSize":22}';
@@ -123,6 +134,12 @@ test('DIL block diagrams give labels room and use the configured font for explan
         assert.equal(await description.evaluate(el => getComputedStyle(el).fontSize), '22px');
         assert.equal(await page.locator('#address').evaluate(el => getComputedStyle(el).fontSize), '18.7px');
         assert.equal(await page.locator('#ordinary-caption').evaluate(el => getComputedStyle(el).fontSize), '14px');
+        const captionStyle = id => page.locator(id).evaluate(el => {
+            const { fontSize, lineHeight } = getComputedStyle(el);
+            return { fontSize, lineHeight };
+        });
+        assert.deepEqual(await captionStyle('#row-caption'), { fontSize: '22px', lineHeight: '33px' });
+        assert.deepEqual(await captionStyle('#svg-caption'), { fontSize: '22px', lineHeight: '33px' });
 
         await page.setViewportSize({ width: 375, height: 720 });
         const diagram = await page.locator('#diagram').boundingBox();
@@ -131,6 +148,14 @@ test('DIL block diagrams give labels room and use the configured font for explan
         assert.ok(notes.x + notes.width <= 375);
         assert.ok((await label.boundingBox()).height < 34);
         assert.ok((await description.boundingBox()).height > 33);
+        await page.evaluate(() => {
+            document.documentElement.style.setProperty('--chatgpt-message-font-size', '28px');
+            document.documentElement.style.setProperty('--chatgpt-message-line-height', '1.75');
+        });
+        assert.deepEqual(await captionStyle('#row-caption'), { fontSize: '28px', lineHeight: '49px' });
+        assert.deepEqual(await captionStyle('#svg-caption'), { fontSize: '28px', lineHeight: '49px' });
+        assert.equal(await page.locator('#ordinary-caption').evaluate(el => getComputedStyle(el).fontSize), '14px');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
     } finally {
         await browser.close();
     }
