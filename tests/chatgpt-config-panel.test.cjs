@@ -10,6 +10,11 @@ const demo = `<!doctype html><html class="light"><head><meta charset="utf-8"><st
     #header { position: fixed; top: 6px; right: 16px; z-index: 5; }
     .thread-scroll-container { height: 65vh; overflow: auto; overflow-anchor: none; padding: 0 18px; }
     article p { margin: 0 0 12px; }
+    .katex { font: 1.21em/1.2 serif; }
+    .katex sup { font-size: .7em; }
+    .katex-display { display: block; text-align: center; }
+    .katex-display > .katex { display: block; white-space: nowrap; }
+    [data-d-component=math][data-d-block] { overflow-x: auto; }
     #dock { position: fixed; inset: auto 0 0; height: 84px; }
     #arrow { position: fixed; right: 16px; bottom: 140px; width: 34px; height: 34px; }
 </style></head><body>
@@ -19,9 +24,19 @@ const demo = `<!doctype html><html class="light"><head><meta charset="utf-8"><st
     <div class="thread-scroll-container">
         <article data-turn-key="test" data-message-author-role="assistant">
             <h2>内存管理</h2>
+            <div data-markdown-text-style="assistant-message"><div data-dil-response>
+                <p>行内公式 <span data-d-component="math"><span class="katex" id="inline-math">2<sup>k</sup> ≥ 5</span></span>。</p>
+                <div id="wide-math" data-d-component="math" data-d-block>
+                    <span class="katex-display"><span class="katex" id="block-math">
+                        2<sup>k</sup> + 2<sup>k − 1</sup> + 2<sup>k − 2</sup> + 2<sup>k − 3</sup> + 2<sup>k − 4</sup> + 2<sup>k − 5</sup> ≥ 5
+                    </span></span>
+                </div>
+            </div></div>
+            <span class="katex-display"><span class="katex" id="legacy-math">24 + 3 = 27</span></span>
             ${Array.from({ length: 70 }, (_, index) => `<p id="line-${index}">内存管理示例 ${index}，这是一段用于测量字号变化和滚动位置的正文。</p>`).join('')}
         </article>
     </div>
+    <span class="katex" id="outside-math">x</span>
     <button id="arrow" type="button" aria-label="Scroll to bottom"><svg width="16" height="16"></svg></button>
     <div id="dock" data-thread-composer-backdrop="true">
         <form data-composer-placement="thread"><textarea id="prompt-textarea"></textarea></form>
@@ -85,6 +100,47 @@ test('applies valid edits immediately, holds the reading position, and retries s
         await panel.waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => document.activeElement.id), 'open-settings');
         assert.equal(await css(anchor, 'fontSize'), '30px');
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+});
+
+test('resizes LaTeX formulas live, preserves relative glyph sizes, and saves the setting', async () => {
+    const browser = await launchBrowser();
+    try {
+        const { page, errors } = await setup(browser, { width: 390, height: 760 });
+        const inline = page.locator('#inline-math');
+        const block = page.locator('#block-math');
+        const legacy = page.locator('#legacy-math');
+        const body = page.locator('#line-0');
+        const outside = page.locator('#outside-math');
+        const outsideSize = await css(outside, 'fontSize');
+        assert.equal(await css(block, 'fontSize'), '24px');
+
+        await page.locator('#open-settings').click();
+        const panel = page.getByRole('dialog', { name: 'ChatGPT 显示设置' });
+        const input = panel.getByRole('spinbutton', { name: 'LaTeX 数学公式字号' });
+        assert.equal(await input.inputValue(), '24');
+        await input.fill('40');
+        assert.equal(await css(inline, 'fontSize'), '40px');
+        assert.equal(await css(block, 'fontSize'), '40px');
+        assert.equal(await css(legacy, 'fontSize'), '40px');
+        assert.equal(await css(inline.locator('sup'), 'fontSize'), '28px');
+        assert.equal(await css(body, 'fontSize'), '19px');
+        assert.equal(await css(outside, 'fontSize'), outsideSize);
+        assert.equal(await css(panel.locator('.preview-math'), 'fontSize'), '40px');
+
+        const width = await page.locator('#wide-math').evaluate(el => {
+            el.scrollLeft = el.scrollWidth;
+            return { scroll: el.scrollLeft, overflowsPage: document.documentElement.scrollWidth > innerWidth };
+        });
+        assert.ok(width.scroll > 0 && !width.overflowsPage);
+        await input.fill('20');
+        assert.equal(await css(block, 'fontSize'), '20px');
+        await panel.getByRole('button', { name: '完成', exact: true }).click();
+        assert.equal(await page.evaluate(() => JSON.parse(localStorage.chatgptCustomUiConfig).mathFontSize), 20);
+        await page.reload();
+        await page.addScriptTag({ path: script });
+        assert.equal(await css(block, 'fontSize'), '20px');
         assert.deepEqual(errors, []);
     } finally { await browser.close(); }
 });

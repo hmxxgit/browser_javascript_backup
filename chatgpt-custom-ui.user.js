@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.70
+// @version      1.4.71
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -38,6 +38,7 @@
         messageFontSize: 19,
         messageLineHeight: 1.5,
         quizOptionFontSize: 19,
+        mathFontSize: 24,
         inputFontSize: 19,
         codeFontSize: 15,
         h1Size: 33,
@@ -93,6 +94,7 @@
         messageFontSize: { min: 8, max: 96 },
         messageLineHeight: { min: 0.8, max: 4 },
         quizOptionFontSize: { min: 8, max: 96 },
+        mathFontSize: { min: 8, max: 96 },
         inputFontSize: { min: 8, max: 96 },
         codeFontSize: { min: 8, max: 96 },
         h1Size: { min: 8, max: 160 },
@@ -393,6 +395,7 @@
         .preview-reply { min-width: 0; color: var(--sample-text); font-size: var(--sample-size); line-height: var(--sample-line); overflow-wrap: anywhere; }
         .preview-reply h3 { color: var(--sample-heading-color); font-size: var(--sample-heading); line-height: 1.2; margin-bottom: 6px; }
         .preview-reply strong { color: var(--sample-bold); }
+        .preview-math { text-align: center; font: var(--sample-math)/1.3 KaTeX_Main, "Cambria Math", serif; }
         .preview code { display: block; padding: 7px 9px; border-radius: 8px; background: var(--surface); font-size: var(--sample-code); overflow-wrap: anywhere; }
         .preview-user { justify-self: end; max-width: var(--sample-bubble); padding: 6px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--sample-user); font-size: var(--sample-user-size); line-height: var(--sample-user-line); overflow-wrap: anywhere; }
         .backup textarea { width: 100%; min-height: 160px; margin: 10px 0; resize: vertical; font: 13px/1.5 ui-monospace, monospace; }
@@ -424,6 +427,7 @@
             ["messageFontSize", "回复正文字号", "px"],
             ["messageLineHeight", "回复正文行距", "倍"],
             ["quizOptionFontSize", "交互题选项字号", "px"],
+            ["mathFontSize", "LaTeX 数学公式字号", "px"],
             ["codeFontSize", "代码字号", "px"],
             ["userMessageFontSize", "提问字号", "px"],
             ["userMessageLineHeight", "提问行距", "倍"],
@@ -567,6 +571,7 @@
                                 <h3>从一个例子开始</h3>
                                 <p>正文会按设定的字号和行距显示，<strong>重点内容</strong>可以使用单独的颜色。</p>
                             </div>
+                            <p class="preview-math">2<sup><i>k</i></sup> ≥ 5</p>
                             <code>const answer = 42;</code>
                         </aside>
                     </div>
@@ -816,6 +821,7 @@
             line: USER_CONFIG.messageLineHeight,
             heading: `${USER_CONFIG.h2Size}px`,
             code: `${USER_CONFIG.codeFontSize}px`,
+            math: `${USER_CONFIG.mathFontSize}px`,
             bubble: `${USER_CONFIG.userBubbleMaxWidth}%`,
             "user-size": `${USER_CONFIG.userMessageFontSize}px`,
             "user-line": USER_CONFIG.userMessageLineHeight,
@@ -866,6 +872,7 @@
         messageFontSize: ["--chatgpt-message-font-size", "px"],
         messageLineHeight: ["--chatgpt-message-line-height", ""],
         quizOptionFontSize: ["--chatgpt-quiz-option-font-size", "px"],
+        mathFontSize: ["--chatgpt-math-font-size", "px"],
         inputFontSize: ["--chatgpt-input-font-size", "px"],
         codeFontSize: ["--chatgpt-code-font-size", "px"],
         h1Size: ["--chatgpt-h1-size", "px"],
@@ -902,7 +909,7 @@
         };
         const turn = Array.from(scroller.querySelectorAll("[data-turn-key], main article")).find(containsLine);
         if (!turn) return null;
-        const anchor = Array.from(turn.querySelectorAll("p, h1, h2, h3, pre, table")).find(containsLine) || turn;
+        const anchor = Array.from(turn.querySelectorAll("p, h1, h2, h3, pre, table, .katex-display")).find(containsLine) || turn;
         return { scroller, anchor, top: anchor.getBoundingClientRect().top };
     }
 
@@ -1056,6 +1063,7 @@
     const dilDiagramLabel = '[data-d-component="text"]';
     const dilDiagramColumn = `main [data-dil-response] [data-d-component="row"] >
         [data-d-component="box"][data-d-direction="col"][data-d-has-width]:has(> ${dilDiagramBlock} > ${dilDiagramLabel}):has(+ ${dilDiagramNotes})`;
+    const mathScopes = 'main :is([data-d-component="math"], [data-message-author-role="assistant"], [data-markdown-text-style="assistant-message"])';
     const modernMessageStyle = document.createElement("style");
     modernMessageStyle.setAttribute("data-tm-chatgpt-modern-message-css", "true");
     modernMessageStyle.textContent = `
@@ -1083,6 +1091,19 @@
         main [data-dil-response] [data-d-component="checkbox"] + label {
             font-size: var(--chatgpt-quiz-option-font-size) !important;
             line-height: var(--chatgpt-message-line-height) !important;
+        }
+
+        /* 只缩放 KaTeX 根节点，保留上下标、分数等元素的相对大小。 */
+        ${mathScopes} .katex {
+            font-size: var(--chatgpt-math-font-size) !important;
+        }
+        /* 短公式仍居中，长公式从左侧开始进入横向滚动区。 */
+        ${mathScopes} .katex-display > .katex {
+            inline-size: max-content;
+            min-inline-size: 100%;
+        }
+        ${mathScopes} .katex-display:not([data-d-component="math"] .katex-display) {
+            overflow-x: auto;
         }
 
         /* 固定宽度的色块图按正文调节列宽，窄屏给说明文字保留空间。 */
