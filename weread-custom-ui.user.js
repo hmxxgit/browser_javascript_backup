@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         微信读书阅读样式
 // @namespace    https://github.com/hmxxgit/browser_javascript_backup
-// @version      1.0.1
+// @version      1.0.2
 // @description  自定义微信读书网页版的正文宽度、字号、行距与颜色。
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -19,6 +19,7 @@
     'use strict';
 
     const STORAGE_KEY = 'wereadCustomUiConfig';
+    const READER_ROOTS = '.readerContent, .wr_horizontalReader';
     const DEFAULTS = Object.freeze({
         enabled: true,
         width: 1000,
@@ -30,6 +31,7 @@
     });
 
     function bounded(value, fallback, min, max) {
+        if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return fallback;
         const number = Number(value);
         return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
     }
@@ -111,13 +113,16 @@
         `;
         if (settings.customColors) {
             css += `
-                html, body, #app, #routerView,
-                .readerContent, .readerContent > .app_content,
-                .wr_horizontalReader, .wr_horizontalReader_app_content,
-                .readerChapterContent_container, .readerChapterContent,
-                .readerTopBar, .readerTopBar_inner,
-                .renderTargetContainer, .renderTargetContent,
-                .page, .page_left, .page_right {
+                html:has(${READER_ROOTS}),
+                :where(html:has(${READER_ROOTS})) :is(
+                    body, #app, #routerView,
+                    .readerContent, .readerContent > .app_content,
+                    .wr_horizontalReader, .wr_horizontalReader_app_content,
+                    .readerChapterContent_container, .readerChapterContent,
+                    .readerTopBar, .readerTopBar_inner,
+                    .renderTargetContainer, .renderTargetContent,
+                    .page, .page_left, .page_right
+                ) {
                     background-color: ${settings.background} !important;
                     background-image: none !important;
                 }
@@ -137,7 +142,10 @@
 
     const readerStyle = document.createElement('style');
     readerStyle.id = 'weread-custom-ui-style';
-    readerStyle.textContent = buildReaderCss(config);
+    readerStyle.textContent = `
+        html:not(:has(${READER_ROOTS})) #weread-custom-ui { display: none; }
+        ${buildReaderCss(config)}
+    `;
     const styleTarget = document.head || document.documentElement;
     if (styleTarget) styleTarget.appendChild(readerStyle);
     else {
@@ -197,7 +205,7 @@
             <section class="panel" role="dialog" aria-label="微信读书阅读设置" hidden>
                 <div class="heading"><h2>阅读样式</h2><button class="close" type="button" aria-label="关闭设置">×</button></div>
                 <label class="check"><input type="checkbox" name="enabled"> 启用自定义排版</label>
-                <div class="row"><label for="width">正文宽度 <output for="width"></output></label><input id="width" name="width" type="range" min="360" max="1600" step="20"></div>
+                <div class="row"><label for="width">正文宽度 <output for="width"></output></label><input id="width" name="width" type="range" min="360" max="1600"></div>
                 <div class="row"><label for="fontSize">正文字号 <output for="fontSize"></output></label><input id="fontSize" name="fontSize" type="range" min="14" max="40" step="1"></div>
                 <div class="row"><label for="lineHeight">行间距 <output for="lineHeight"></output></label><input id="lineHeight" name="lineHeight" type="range" min="1.2" max="3" step="0.1"></div>
                 <label class="check"><input type="checkbox" name="customColors"> 自定义背景与文字颜色</label>

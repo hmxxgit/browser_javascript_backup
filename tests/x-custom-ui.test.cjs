@@ -97,14 +97,17 @@ test('invalid saved config, import, validation and reset do not corrupt storage 
         await ui(page).locator('#json').fill('[1,2]');
         await ui(page).locator('#import').click();
         assert.match(await ui(page).locator('#status').innerText(), /导入失败/);
-        await ui(page).locator('#json').fill('{"textFontSize":25,"mediaMaxHeight":-100,"linkColor":"#123456"}');
+        await ui(page).locator('#json').fill('{"contentWidth":915,"textFontSize":24.5,"textLineHeight":1.65,"mediaMaxHeight":-100,"linkColor":"#123456"}');
         await ui(page).locator('#import').click();
         assert.equal(await input(page, 'mediaMaxHeight').inputValue(), '0');
         await ui(page).locator('#export').click();
-        assert.equal(JSON.parse(await ui(page).locator('#json').inputValue()).textFontSize, 25);
+        const exported = JSON.parse(await ui(page).locator('#json').inputValue());
+        assert.equal(exported.contentWidth, 915);
+        assert.equal(exported.textFontSize, 24.5);
+        assert.equal(exported.textLineHeight, 1.65);
         await save(page);
         await ui(page).locator('#reset').click();
-        assert.equal(await css(page, '[data-testid=tweetText]', 'fontSize'), '25px');
+        assert.equal(await css(page, '[data-testid=tweetText]', 'fontSize'), '24.5px');
         await save(page);
         assert.equal(await css(page, '[data-testid=tweetText]', 'fontSize'), '19px');
     } finally { await context.close(); }

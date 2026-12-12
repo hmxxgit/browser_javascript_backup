@@ -53,6 +53,27 @@ async function createPage(browser, url = 'https://chatgpt.com/c/regression', ans
     return page;
 }
 
+test('marks the latest top actions when ChatGPT replaces buttons before a scheduled scan', async () => {
+    const browser = await launchBrowser();
+    try {
+        const page = await createPage(browser);
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.evaluate(async () => {
+            const frame = document.createElement('div');
+            frame.style.cssText = 'position:fixed;top:8px;right:20px';
+            frame.innerHTML = '<button id="initial-share">Share</button>';
+            document.body.append(frame);
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            frame.innerHTML = '<button id="new-share">Share</button><button id="new-more" aria-label="More options">•••</button>';
+        });
+        await page.locator('#new-share[data-tm-chatgpt-top-action="share"]').waitFor({ state: 'attached', timeout: 5000 });
+        await page.locator('#new-more[data-tm-chatgpt-top-action="more"]').waitFor({ state: 'attached', timeout: 5000 });
+        assert.equal(await page.locator('#menu-item').getAttribute('data-tm-chatgpt-top-action'), null);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+});
+
 test('clears the native thread footer shadow before the first answer overflows', async () => {
     const browser = await launchBrowser();
     try {

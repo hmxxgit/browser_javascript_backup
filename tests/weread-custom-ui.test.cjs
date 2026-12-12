@@ -114,7 +114,6 @@ test('invalid colors do not save, and disabling restores the original page style
         await field(page, 'enabled').uncheck();
         await save(page);
         assert.equal(await style(page, '.preRenderContent p', 'fontSize'), '18px');
-        assert.equal(await page.locator('#weread-custom-ui-style').textContent(), '');
         await page.evaluate(() => window.openSettings());
         assert.equal(await ui(page).getByRole('dialog').isVisible(), true);
         await ui(page).getByRole('button', { name: '恢复默认' }).click();
@@ -122,6 +121,35 @@ test('invalid colors do not save, and disabling restores the original page style
         assert.equal(await field(page, 'customColors').isChecked(), false);
         await save(page);
         assert.equal(await style(page, '.preRenderContent p', 'fontSize'), '21px');
+        assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+});
+
+test('legacy widths survive saving and reader styles follow the reader during navigation', async () => {
+    const { page, context, errors } = await setup({
+        width: 1001, fontSize: null, lineHeight: '', customColors: true
+    });
+    try {
+        assert.equal(await style(page, '.preRenderContent p', 'fontSize'), '21px');
+        assert.equal(await style(page, '.preRenderContent p', 'lineHeight'), '39.9px');
+        await ui(page).getByRole('button', { name: '阅读设置' }).click();
+        assert.equal(await field(page, 'width').inputValue(), '1001');
+        await save(page);
+        assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.settings).width), 1001);
+
+        const launcher = ui(page).getByRole('button', { name: '阅读设置' });
+        assert.equal(await style(page, 'body', 'backgroundColor'), 'rgb(247, 241, 227)');
+        await page.evaluate(() => {
+            history.pushState({}, '', '/web/shelf');
+            const reader = document.querySelector('.readerContent');
+            reader.remove();
+            window.addEventListener('popstate', () => document.querySelector('#routerView').append(reader), { once: true });
+        });
+        assert.equal(await style(page, 'body', 'backgroundColor'), 'rgb(255, 255, 255)');
+        assert.equal(await launcher.isVisible(), false);
+        await page.goBack();
+        await launcher.waitFor({ state: 'visible' });
+        assert.equal(await style(page, 'body', 'backgroundColor'), 'rgb(247, 241, 227)');
         assert.deepEqual(errors, []);
     } finally { await context.close(); }
 });

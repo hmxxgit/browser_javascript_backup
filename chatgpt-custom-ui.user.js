@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.66
+// @version      1.4.67
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -953,6 +953,11 @@
 
     // ChatGPT 新版消息没有 data-message-author-role / article。
     // 只补齐对应排版选择器，沿用上面的用户配置变量。
+    const dilDiagramNotes = '[data-d-component="box"][data-d-direction="col"]:not([data-d-has-width])';
+    const dilDiagramBlock = '[data-d-component="box"][data-d-has-height][data-d-align="center"][data-d-justify="center"]';
+    const dilDiagramLabel = '[data-d-component="text"]';
+    const dilDiagramColumn = `main [data-dil-response] [data-d-component="row"] >
+        [data-d-component="box"][data-d-direction="col"][data-d-has-width]:has(> ${dilDiagramBlock} > ${dilDiagramLabel}):has(+ ${dilDiagramNotes})`;
     const modernMessageStyle = document.createElement("style");
     modernMessageStyle.setAttribute("data-tm-chatgpt-modern-message-css", "true");
     modernMessageStyle.textContent = `
@@ -979,6 +984,25 @@
         main [data-dil-response] [data-d-component="radio"] > label,
         main [data-dil-response] [data-d-component="checkbox"] + label {
             font-size: var(--chatgpt-quiz-option-font-size) !important;
+            line-height: var(--chatgpt-message-line-height) !important;
+        }
+
+        /* 固定宽度的色块图按正文调节列宽，窄屏给说明文字保留空间。 */
+        ${dilDiagramColumn} {
+            min-inline-size: min(45%, calc(7 * var(--chatgpt-message-font-size)));
+            max-inline-size: 45%;
+        }
+        ${dilDiagramColumn} > ${dilDiagramBlock} {
+            min-block-size: min-content;
+        }
+        ${dilDiagramColumn} > ${dilDiagramBlock} > ${dilDiagramLabel} {
+            text-align: center;
+        }
+        ${dilDiagramColumn} > [data-d-component="caption"] {
+            font-size: calc(0.85 * var(--chatgpt-message-font-size)) !important;
+        }
+        ${dilDiagramColumn} + ${dilDiagramNotes} > [data-d-component="caption"] {
+            font-size: var(--chatgpt-message-font-size) !important;
             line-height: var(--chatgpt-message-line-height) !important;
         }
 
@@ -1207,7 +1231,7 @@
 
     /*
      * =========================================================
-     * ChatGPT Custom UI v1.4.65
+     * ChatGPT Custom UI
      *
      * 模块 1：输入框自动隐藏 + 首页常显 + 控件保护 + 删除免责声明
      * 模块 2：跳到底部箭头智能显示
@@ -1218,6 +1242,10 @@
      * 各模块仍使用自己的局部作用域，因此同名变量/函数不会冲突。
      * =========================================================
      */
+
+    function normalizeText(text) {
+        return text?.replace(/\s+/g, " ").trim().toLowerCase() ?? "";
+    }
 
     const sharedMouseMoveHandlers = [];
 
@@ -2008,24 +2036,6 @@
     document.documentElement.appendChild(
         style
     );
-
-
-    /* =========================================================
-       五、文本标准化
-       ========================================================= */
-
-    function normalizeText(text) {
-
-        return (
-            text
-                ?.replace(/\s+/g, " ")
-                .trim()
-                .toLowerCase()
-            ||
-            ""
-        );
-    }
-
 
 
     /* =========================================================
@@ -7720,7 +7730,6 @@
     const SCAN_DELAY = 700;
     const SELF_HEAL_INTERVAL = 10000;
     let scanTimer = null;
-    let scanPending = false;
     let currentShareButton = null;
     let currentMoreButton = null;
     let currentTopActionFrame = null;
@@ -7735,19 +7744,8 @@
     injectTopActionHoverRevealStyle();
 
     onSharedMutation(mutationRecords => {
-        /*
-         * 已经有一个待执行的扫描时，
-         * 不再遍历这一批 mutation 的子树，
-         * 把每个 700ms 窗口内的子树扫描限制为一次。
-         */
-        if (shouldScanTopActions(mutationRecords)) {
-            if (scanTimer !== null) {
-                scanPending = true;
-                return;
-            }
-
-            scheduleScan();
-        }
+        // 已排定的扫描会读取届时的 DOM，不必遍历等待期间的变化。
+        if (scanTimer === null && shouldScanTopActions(mutationRecords)) scheduleScan();
     });
 
     window.addEventListener("resize", scheduleScan, { passive: true });
@@ -7855,11 +7853,6 @@
         scanTimer = setTimeout(() => {
             scanTimer = null;
             markOriginalButtons();
-
-            if (scanPending) {
-                scanPending = false;
-                scheduleScan();
-            }
         }, SCAN_DELAY);
     }
 

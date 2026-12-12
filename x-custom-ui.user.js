@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Custom UI
 // @namespace    https://github.com/hmxxgit/browser_javascript_backup
-// @version      1.0.8
+// @version      1.0.9
 // @description  X / Twitter 自定义界面：宽度、字体、精简界面和可持久保存的用户配置面板
 // @author       hmxxgit
 // @license      MIT
@@ -40,10 +40,10 @@
     };
     const STORAGE_KEY = 'xCustomUiConfig';
     const LIMITS = {
-        contentWidth: [600, 1800, 10],
-        textFontSize: [12, 36, 1],
-        textLineHeight: [1, 2.5, 0.1],
-        mediaMaxHeight: [0, 1200, 10]
+        contentWidth: [600, 1800],
+        textFontSize: [12, 36],
+        textLineHeight: [1, 2.5],
+        mediaMaxHeight: [0, 1200]
     };
     const GROUPS = [
         ['总开关', [['enabled', '启用界面调整'], ['showSettingsButton', '显示右下角配置按钮']]],
@@ -282,7 +282,9 @@
             if (typeof DEFAULT_CONFIG[key] === 'boolean') input.type = 'checkbox';
             else if (LIMITS[key]) {
                 input.type = 'number';
-                [input.min, input.max, input.step] = LIMITS[key].map(String);
+                [input.min, input.max] = LIMITS[key].map(String);
+                // 表单接受脚本已支持的范围内数值，包括旧配置和导入值。
+                input.step = 'any';
                 input.required = true;
             } else {
                 input.type = 'text';

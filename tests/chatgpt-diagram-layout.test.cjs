@@ -83,3 +83,55 @@ test('DIL diagrams fit viewport height without clipping or changing other media'
         await browser.close();
     }
 });
+
+test('DIL block diagrams give labels room and use the configured font for explanations', async () => {
+    const browser = await launchBrowser();
+    try {
+        const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+        await page.setContent(`<!doctype html><style>
+            * { box-sizing: border-box; }
+            [data-d-direction] { display: flex; min-width: 0; }
+            [data-d-direction=col] { flex-direction: column; }
+            [data-d-align=center] { align-items: center; }
+            [data-d-justify=center] { justify-content: center; }
+            [data-d-component=row] { gap: 8px; }
+            [data-d-component=caption] { font-size: 14px; line-height: 1.3; }
+            p { margin: 0; }
+        </style><main><div data-markdown-text-style="assistant-message"><div data-dil-response>
+            <div data-d-component="row" data-d-direction="row" data-d-align="center">
+                <div id="diagram" data-d-component="box" data-d-direction="col" data-d-has-width style="width:105px; flex:none">
+                    <span id="address" data-d-component="caption">低地址</span>
+                    <div data-d-component="box" data-d-direction="col" data-d-has-height data-d-align="center" data-d-justify="center" style="height:58px; border:1px solid">
+                        <p id="block-label" data-d-component="text">未利用空间</p>
+                    </div>
+                </div>
+                <div id="notes" data-d-component="box" data-d-direction="col" style="flex:1">
+                    <p data-d-component="text">用户区</p>
+                    <span id="description" data-d-component="caption"><span>整个用户区由一道用户程序独占，剩余空间无法分配给其他程序。</span></span>
+                </div>
+            </div>
+            <div data-d-component="box"><span id="ordinary-caption" data-d-component="caption">普通图注</span></div>
+        </div></div></main>`);
+        await page.evaluate(() => {
+            window.GM_getValue = () => '{"messageFontSize":22}';
+        });
+        await page.addScriptTag({ path: path.join(__dirname, '..', 'chatgpt-custom-ui.user.js') });
+
+        const label = page.locator('#block-label');
+        const description = page.locator('#description span');
+        assert.ok((await label.boundingBox()).height < 34);
+        assert.equal(await description.evaluate(el => getComputedStyle(el).fontSize), '22px');
+        assert.equal(await page.locator('#address').evaluate(el => getComputedStyle(el).fontSize), '18.7px');
+        assert.equal(await page.locator('#ordinary-caption').evaluate(el => getComputedStyle(el).fontSize), '14px');
+
+        await page.setViewportSize({ width: 375, height: 720 });
+        const diagram = await page.locator('#diagram').boundingBox();
+        const notes = await page.locator('#notes').boundingBox();
+        assert.ok(diagram.x + diagram.width <= notes.x);
+        assert.ok(notes.x + notes.width <= 375);
+        assert.ok((await label.boundingBox()).height < 34);
+        assert.ok((await description.boundingBox()).height > 33);
+    } finally {
+        await browser.close();
+    }
+});
