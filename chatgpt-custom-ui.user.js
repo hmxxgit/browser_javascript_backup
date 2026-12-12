@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.68
+// @version      1.4.69
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -13,7 +13,6 @@
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_deleteValue
 // @grant        GM_registerMenuCommand
 // ==/UserScript==
 (function () {
@@ -59,6 +58,7 @@
         topRightActionsHoverReveal: true,
 
         /* 输入框自动隐藏 */
+        composerAutoHideEnabled: true,
         composerTriggerHeight: 100,
         composerTransitionTime: 150,
         composerHideTranslateY: 35,
@@ -75,6 +75,7 @@
         bottomArrowMouseMoveThreshold: 2,
 
         /* 鼠标静止自动隐藏 */
+        cursorAutoHideEnabled: true,
         cursorHideDelay: 4000,
         cursorMoveThreshold: 1
     };
@@ -99,7 +100,7 @@
         h3Size: { min: 8, max: 160 },
         userMessageFontSize: { min: 8, max: 96 },
         userMessageLineHeight: { min: 0.8, max: 4 },
-        composerTriggerHeight: { min: 0, max: 2000 },
+        composerTriggerHeight: { min: 1, max: 2000 },
         composerTransitionTime: { min: 0, max: 5000 },
         composerHideTranslateY: { min: 0, max: 1000 },
         composerInitialHideDelay: { min: 0, max: 60000 },
@@ -144,8 +145,6 @@
 
 
 
-    registerConfigMenu();
-
     function loadUserConfig() {
         try {
             const savedConfigText =
@@ -153,8 +152,9 @@
                     ? GM_getValue(CONFIG_STORAGE_KEY, "{}")
                     : "{}";
 
-            const savedConfig =
-                JSON.parse(savedConfigText);
+            const savedConfig = typeof savedConfigText === "string"
+                ? JSON.parse(savedConfigText)
+                : savedConfigText;
 
             return normalizeConfig(savedConfig);
         }
@@ -165,14 +165,17 @@
     }
 
     function normalizeConfig(savedConfig) {
+        const source = savedConfig && typeof savedConfig === "object" && !Array.isArray(savedConfig)
+            ? savedConfig
+            : {};
         const normalizedConfig = {
             ...DEFAULT_CONFIG
         };
 
         for (const [key, defaultValue] of Object.entries(DEFAULT_CONFIG)) {
-            if (!(key in savedConfig)) continue;
+            if (!Object.hasOwn(source, key)) continue;
 
-            const savedValue = savedConfig[key];
+            const savedValue = source[key];
 
             if (isColorConfigKey(key)) {
                 normalizedConfig[key] =
@@ -239,550 +242,603 @@
         }
     }
 
-    function resetUserConfig() {
-        if (typeof GM_deleteValue !== "function") {
-            alert("无法恢复默认配置：脚本管理器未提供存储权限。");
-            return;
+    const CONFIG_PANEL_CSS = `
+        :host { all: initial; }
+        *, *::before, *::after { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        dialog {
+            --surface: #fff;
+            --wash: #f5f7fa;
+            --field: #f8fafc;
+            --text: #151b28;
+            --muted: #526077;
+            --border: #dce3ec;
+            --accent: #334cba;
+            --accent-soft: #e9edff;
+            --accent-text: #fff;
+            --error: #a6283f;
+            color-scheme: light;
+            width: min(850px, calc(100vw - 36px));
+            height: min(742px, calc(100dvh - 36px));
+            max-width: none;
+            max-height: none;
+            margin: auto;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            background: var(--surface);
+            color: var(--text);
+            box-shadow: 0 28px 100px #10182842;
+            font: 14px/1.45 system-ui, -apple-system, sans-serif;
+            overflow: hidden;
         }
-
-        try {
-            GM_deleteValue(CONFIG_STORAGE_KEY);
+        :host([data-theme="dark"]) dialog {
+            --surface: #171b25;
+            --wash: #1e2533;
+            --field: #202737;
+            --text: #edf1fb;
+            --muted: #a8b4ca;
+            --border: #354057;
+            --accent: #a5b7ff;
+            --accent-soft: #29365c;
+            --accent-text: #132050;
+            --error: #ffadba;
+            color-scheme: dark;
+            box-shadow: 0 28px 100px #0008;
         }
-
-        catch (error) {
-            console.error("[ChatGPT Custom UI] 恢复默认配置失败", error);
-            alert("恢复默认配置失败，请检查脚本管理器权限。");
-            return;
+        dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+        dialog::backdrop { background: #10152280; backdrop-filter: blur(3px); }
+        h1, h2, h3, p { margin: 0; }
+        .header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 22px 26px 16px;
         }
+        .header h1 { font-size: 24px; line-height: 1.2; font-weight: 680; letter-spacing: -.015em; }
+        .header p { margin-top: 5px; }
+        .hint, small { color: var(--muted); }
+        button, input, textarea { font: inherit; }
+        button {
+            border: 1px solid transparent;
+            border-radius: 10px;
+            padding: 7px 12px;
+            background: transparent;
+            color: inherit;
+            cursor: pointer;
+        }
+        button:hover { background: var(--wash); }
+        :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .close { width: 36px; height: 36px; flex: 0 0 auto; padding: 0; color: var(--muted); font-size: 24px; }
+        nav {
+            display: flex;
+            gap: 4px;
+            padding: 0 26px 11px;
+            border-bottom: 1px solid var(--border);
+            overflow-x: auto;
+        }
+        nav button { flex-shrink: 0; color: var(--muted); font-weight: 580; }
+        nav [aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+        form { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+        .workspace {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 245px;
+            align-items: start;
+            gap: 18px;
+            padding: 18px 26px;
+            overflow: auto;
+            overscroll-behavior: contain;
+        }
+        .workspace[data-view="behavior"], .workspace[data-view="backup"] { grid-template-columns: minmax(0, 1fr); }
+        .section { display: grid; gap: 12px; min-width: 0; }
+        .group, .preview {
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            padding: 13px 15px;
+        }
+        .group h2, .preview h2, summary { font-size: 14px; font-weight: 650; }
+        .group h2 + .hint { margin-top: 3px; }
+        .row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin: 0;
+            min-height: 45px;
+            padding: 6px 0;
+        }
+        .row + .row { border-top: 1px solid var(--border); }
+        .row span:first-child { min-width: 0; overflow-wrap: anywhere; }
+        .row small { display: block; font-size: 12px; margin-top: 2px; }
+        fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+        fieldset:disabled { opacity: .57; }
+        :where(input[type="number"], input[type="text"], textarea) {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 6px 8px;
+            background: var(--field);
+            color: var(--text);
+        }
+        .number, .color-controls { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+        .number input, .hex { width: 86px; min-width: 0; font-variant-numeric: tabular-nums; }
+        .unit { flex: 0 0 24px; color: var(--muted); font-size: 12px; text-align: end; }
+        .switch {
+            appearance: none;
+            flex: 0 0 auto;
+            width: 36px;
+            height: 21px;
+            margin: 0;
+            border: 1px solid var(--muted);
+            border-radius: 20px;
+            padding: 2px;
+            background: var(--field);
+            cursor: pointer;
+        }
+        .switch::after { content: ""; display: block; width: 15px; height: 15px; border-radius: 50%; background: var(--muted); }
+        .switch:checked { background: var(--accent); border-color: var(--accent); }
+        .switch:checked::after { transform: translateX(15px); background: var(--accent-text); }
+        input[type="color"] { width: 29px; height: 29px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); cursor: pointer; }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 1px; }
+        input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 4px; }
+        summary { cursor: pointer; }
+        .preview {
+            position: sticky;
+            top: 0;
+            display: grid;
+            gap: 12px;
+            min-width: 0;
+            background: var(--wash);
+        }
+        .preview-reply { min-width: 0; color: var(--sample-text); font-size: var(--sample-size); line-height: var(--sample-line); overflow-wrap: anywhere; }
+        .preview-reply h3 { color: var(--sample-heading-color); font-size: var(--sample-heading); line-height: 1.2; margin-bottom: 6px; }
+        .preview-reply strong { color: var(--sample-bold); }
+        .preview code { display: block; padding: 7px 9px; border-radius: 8px; background: var(--surface); font-size: var(--sample-code); overflow-wrap: anywhere; }
+        .preview-user { justify-self: end; max-width: var(--sample-bubble); padding: 6px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--sample-user); font-size: var(--sample-user-size); line-height: var(--sample-user-line); overflow-wrap: anywhere; }
+        .backup textarea { width: 100%; min-height: 160px; margin: 10px 0; resize: vertical; font: 13px/1.5 ui-monospace, monospace; }
+        .tools, footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .tools button, .reset { border-color: var(--border); }
+        footer { justify-content: space-between; padding: 11px 26px; border-top: 1px solid var(--border); }
+        .status { flex: 1 1 155px; color: var(--muted); font-size: 13px; }
+        .status[data-error="true"] { color: var(--error); }
+        .apply-action { background: var(--accent); color: var(--accent-text); font-weight: 640; }
+        .apply-action:hover { background: var(--accent); opacity: .87; }
+        @media (max-width: 680px) {
+            dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); border-radius: 16px; }
+            .header, .workspace, footer { padding-inline: 13px; }
+            nav { padding-inline: 13px; }
+            .workspace { grid-template-columns: minmax(0, 1fr); }
+            .preview { position: static; }
+            .color-controls { gap: 5px; }
+            .hex { width: 76px; }
+        }
+    `;
 
-        alert("ChatGPT Custom UI 已恢复默认配置，刷新页面后生效。");
-        location.reload();
-    }
+    const CONFIG_LAYOUT_GROUPS = [
+        ["页面宽度", [
+            ["contentWidth", "对话正文最大宽度", "px"],
+            ["composerWidth", "输入框最大宽度", "px"],
+            ["userBubbleMaxWidth", "提问气泡最大宽度", "%"]
+        ], "窗口较窄时自动收缩。"],
+        ["阅读字号", [
+            ["messageFontSize", "回复正文字号", "px"],
+            ["messageLineHeight", "回复正文行距", "倍"],
+            ["quizOptionFontSize", "交互题选项字号", "px"],
+            ["codeFontSize", "代码字号", "px"],
+            ["userMessageFontSize", "提问字号", "px"],
+            ["userMessageLineHeight", "提问行距", "倍"],
+            ["inputFontSize", "输入框字号", "px"]
+        ]],
+        ["标题字号", [
+            ["h1Size", "一级标题", "px"],
+            ["h2Size", "二级标题", "px"],
+            ["h3Size", "三级标题", "px"]
+        ]]
+    ];
+    const CONFIG_COLOR_FIELDS = [
+        ["assistantTextColor", "回复正文颜色"],
+        ["assistantBoldColor", "回复加粗颜色"],
+        ["assistantH1Color", "一级标题颜色"],
+        ["assistantH2Color", "二级标题颜色"],
+        ["assistantH3Color", "三级标题颜色"],
+        ["userTextColor", "提问颜色"]
+    ];
+    const CONFIG_BEHAVIOR_GROUPS = [
+        ["输入框", ["composerAutoHideEnabled", "点击正文时隐藏输入框", "", "只在具体对话里生效，鼠标移到底部可恢复。"], [
+            ["composerTriggerHeight", "底部触发距离", "px", "触发区域最多占窗口高度的一半。"],
+            ["composerTransitionTime", "显示和隐藏动画", "ms"]
+        ]],
+        ["滚动箭头", ["bottomArrowEnabled", "显示上下滚动箭头"], [
+            ["bottomArrowHideDelay", "停止操作后隐藏", "秒"],
+            ["bottomArrowFadeDuration", "淡入淡出动画", "ms"]
+        ]],
+        ["鼠标指针", ["cursorAutoHideEnabled", "鼠标闲置时隐藏指针"], [
+            ["cursorHideDelay", "闲置多久后隐藏", "秒"]
+        ]],
+        ["顶栏", ["topRightActionsHoverReveal", "分享和更多按钮仅在悬停或聚焦时显示"], []]
+    ];
+    const CONFIG_VIEWS = [
+        ["layout", "排版"], ["colors", "颜色"], ["behavior", "交互"], ["backup", "备份"]
+    ];
+
+    let hasUnsavedConfig = false;
+    let configPanelOpen = false;
+    let resumeCursorAutoHide;
+    const configChangeHandlers = [];
+    const CONFIG_PANEL_SELECTOR = '[data-chatgpt-custom-ui-config-panel="true"]';
 
     function registerConfigMenu() {
         if (typeof GM_registerMenuCommand !== "function") return;
 
         GM_registerMenuCommand("自定义配置", openConfigPanel);
-        GM_registerMenuCommand("恢复默认配置", resetUserConfig);
+        GM_registerMenuCommand("恢复默认配置", () => {
+            openConfigPanel();
+            document.querySelector(CONFIG_PANEL_SELECTOR)?.shadowRoot
+                ?.querySelector('[data-action="reset"]')?.focus();
+        });
     }
 
     function openConfigPanel() {
-        const existingPanel =
-            document.querySelector("[data-chatgpt-custom-ui-config-panel='true']");
-
-        if (existingPanel) {
-            existingPanel.remove();
+        const existing = document.querySelector(CONFIG_PANEL_SELECTOR);
+        if (existing) {
+            existing.shadowRoot.querySelector('nav [aria-pressed="true"]').focus();
             return;
         }
 
-        const panel = document.createElement("div");
-        panel.setAttribute("data-chatgpt-custom-ui-config-panel", "true");
+        const host = document.createElement("div");
+        host.setAttribute("data-chatgpt-custom-ui-config-panel", "true");
+        const html = document.documentElement;
+        host.dataset.theme = html.classList.contains("dark")
+            || (!html.classList.contains("light") && matchMedia("(prefers-color-scheme: dark)").matches)
+            ? "dark" : "light";
 
-        panel.innerHTML = `
-            <div class="tm-cui-panel">
-                <div class="tm-cui-header">
-                    <strong>ChatGPT Custom UI 配置</strong>
-                    <button type="button" data-action="close">关闭</button>
-                </div>
-                <form class="tm-cui-form">
-                    ${createConfigFieldsHtml()}
-                    <div class="tm-cui-actions">
-                        <span class="tm-cui-secondary-actions">
-                            <button type="button" data-action="reset">恢复默认</button>
-                            <button type="button" data-action="copy-config">复制配置</button>
-                            <button type="button" data-action="download-config">下载配置</button>
-                        </span>
-                        <button type="submit">保存并刷新</button>
+        const shadow = host.attachShadow({ mode: "open" });
+        shadow.innerHTML = `
+            <style>${CONFIG_PANEL_CSS}</style>
+            <dialog aria-labelledby="config-title">
+                <header class="header">
+                    <div>
+                        <h1 id="config-title">ChatGPT 显示设置</h1>
+                        <p class="hint">修改即时生效，并自动保存。</p>
                     </div>
+                    <button type="button" class="close" data-action="close" aria-label="关闭设置">×</button>
+                </header>
+                <nav aria-label="设置分类">
+                    ${CONFIG_VIEWS.map(([key, title]) => `
+                        <button type="button" data-view="${key}" aria-pressed="${key === "layout"}" ${key === "layout" ? "autofocus" : ""}>${title}</button>
+                    `).join("")}
+                </nav>
+                <form novalidate>
+                    <div class="workspace" data-view="layout">
+                        <div>
+                            <section class="section" data-section="layout" aria-label="排版">
+                                ${CONFIG_LAYOUT_GROUPS.map(([title, fields, hint]) => `
+                                    <div class="group">
+                                        <h2>${title}</h2>
+                                        ${hint ? `<p class="hint">${hint}</p>` : ""}
+                                        ${fields.map(renderConfigField).join("")}
+                                    </div>
+                                `).join("")}
+                            </section>
+                            <section class="section" data-section="colors" aria-label="颜色" hidden>
+                                <div class="group">
+                                    <h2>消息颜色</h2>
+                                    <p class="hint">关闭某项的自定义开关，即可使用网页配色。</p>
+                                    ${CONFIG_COLOR_FIELDS.map(renderColorField).join("")}
+                                </div>
+                            </section>
+                            <section class="section" data-section="behavior" aria-label="交互" hidden>
+                                ${CONFIG_BEHAVIOR_GROUPS.map(([title, toggle, fields]) => `
+                                    <div class="group">
+                                        <h2>${title}</h2>
+                                        ${renderConfigField(toggle)}
+                                        ${fields.length ? `<fieldset data-depends="${toggle[0]}" aria-label="${title}设置">
+                                            ${fields.map(renderConfigField).join("")}
+                                        </fieldset>` : ""}
+                                    </div>
+                                `).join("")}
+                                <details class="group">
+                                    <summary>高级微调</summary>
+                                    ${[
+                                        ["composerHideTranslateY", "隐藏输入框时下移", "px"],
+                                        ["bottomArrowBottomThreshold", "滚动到边缘的判定容差", "px"],
+                                        ["bottomArrowMouseMoveThreshold", "滚动箭头的鼠标移动阈值", "px"],
+                                        ["cursorMoveThreshold", "重置闲置计时的移动阈值", "px"]
+                                    ].map(renderConfigField).join("")}
+                                </details>
+                            </section>
+                            <section class="section backup" data-section="backup" aria-label="备份" hidden>
+                                <div class="group">
+                                    <h2>配置备份</h2>
+                                    <p class="hint">复制或下载当前设置，也可以粘贴已有的 JSON 并恢复。</p>
+                                    <textarea aria-label="JSON 配置" spellcheck="false" placeholder="将 JSON 配置粘贴到这里"></textarea>
+                                    <div class="tools">
+                                        <button type="button" data-action="import">导入并应用</button>
+                                        <button type="button" data-action="copy">复制配置</button>
+                                        <button type="button" data-action="download">下载配置</button>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
+                        <aside class="preview" aria-label="排版预览">
+                            <h2>预览</h2>
+                            <p class="preview-user">用一个例子解释。</p>
+                            <div class="preview-reply">
+                                <h3>从一个例子开始</h3>
+                                <p>正文会按设定的字号和行距显示，<strong>重点内容</strong>可以使用单独的颜色。</p>
+                            </div>
+                            <code>const answer = 42;</code>
+                        </aside>
+                    </div>
+                    <footer>
+                        <span class="status" role="status"></span>
+                        <button type="button" data-action="retry" hidden>重试保存</button>
+                        <button type="button" class="reset" data-action="reset">恢复默认</button>
+                        <button type="button" class="apply-action" data-action="done">完成</button>
+                    </footer>
                 </form>
-            </div>
+            </dialog>
         `;
 
-        const style = document.createElement("style");
-        style.textContent = `
-            [data-chatgpt-custom-ui-config-panel="true"] {
-                position: fixed;
-                inset: 0;
-                z-index: 2147483647;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                background: rgba(0, 0, 0, 0.55);
-                color: #f7f7f7;
-                font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        const dialog = shadow.querySelector("dialog");
+        const form = shadow.querySelector("form");
+        const workspace = shadow.querySelector(".workspace");
+        const preview = shadow.querySelector(".preview");
+        const status = shadow.querySelector('[role="status"]');
+        const textarea = shadow.querySelector("textarea");
+        const retry = shadow.querySelector('[data-action="retry"]');
+        const reset = shadow.querySelector('[data-action="reset"]');
+        const previousFocus = document.activeElement;
+        let saveTimer = null;
+
+        function notify(message, error = false) {
+            status.textContent = message;
+            status.dataset.error = String(error);
+        }
+
+        function flushSave() {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            if (!hasUnsavedConfig) return;
+            hasUnsavedConfig = !saveUserConfig(USER_CONFIG);
+            retry.hidden = !hasUnsavedConfig;
+            if (hasUnsavedConfig) notify("已应用，保存失败。", true);
+            else if (!form.querySelector('[aria-invalid="true"]')) notify("已自动保存");
+        }
+
+        function updateSettings(settings) {
+            if (!applyConfigChanges(settings)) {
+                if (!hasUnsavedConfig && !form.querySelector('[aria-invalid="true"]')) notify("设置已同步");
+                return;
             }
+            refreshConfigPreview(preview);
+            syncConfigAvailability(form);
+            hasUnsavedConfig = true;
+            notify("正在保存…");
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(flushSave, 220);
+        }
 
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-panel {
-                width: min(760px, calc(100vw - 32px));
-                max-height: min(820px, calc(100vh - 32px));
-                overflow: auto;
-                background: #202123;
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                border-radius: 10px;
-                box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
-            }
+        function cancelResetConfirmation() {
+            reset.textContent = "恢复默认";
+            delete reset.dataset.confirm;
+        }
 
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-header,
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-actions {
-                position: sticky;
-                background: #202123;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 12px;
-                padding: 14px 18px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-header {
-                top: 0;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-actions {
-                bottom: 0;
-                border-top: 1px solid rgba(255, 255, 255, 0.12);
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-secondary-actions {
-                display: flex;
-                gap: 10px;
-                align-items: center;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-form {
-                display: grid;
-                gap: 14px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] fieldset {
-                margin: 0 18px;
-                padding: 14px;
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 8px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] legend {
-                padding: 0 6px;
-                color: #ffffff;
-                font-weight: 650;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] label:not(.tm-cui-color-toggle),
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-config-row {
-                display: grid;
-                grid-template-columns: minmax(160px, 1fr) minmax(240px, 320px);
-                align-items: center;
-                gap: 12px;
-                margin: 10px 0;
-                color: #e8e8e8;
-                font-size: 14px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-input-wrap {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) minmax(48px, auto);
-                align-items: center;
-                gap: 8px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] input {
-                width: 100%;
-                box-sizing: border-box;
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                border-radius: 6px;
-                background: #111214;
-                color: #ffffff;
-                padding: 8px 10px;
-                font: inherit;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] input[type="color"] {
-                min-height: 42px;
-                padding: 4px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-color-wrap {
-                display: grid;
-                grid-template-columns: minmax(56px, auto) minmax(0, 1fr) minmax(82px, auto);
-                align-items: center;
-                gap: 10px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-switch-wrap {
-                display: flex;
-                align-items: center;
-                justify-content: flex-start;
-                gap: 10px;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-color-toggle {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                color: rgba(255, 255, 255, 0.82);
-                font-size: 13px;
-                cursor: pointer;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-color-enabled {
-                appearance: auto;
-                accent-color: #10a37f;
-                width: 16px;
-                height: 16px;
-                margin: 0;
-                padding: 0;
-                cursor: pointer;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] .tm-cui-unit {
-                color: rgba(255, 255, 255, 0.68);
-                font-size: 13px;
-                white-space: nowrap;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] button {
-                border: 1px solid rgba(255, 255, 255, 0.18);
-                border-radius: 6px;
-                background: #2f3033;
-                color: #ffffff;
-                padding: 8px 12px;
-                font: inherit;
-                cursor: pointer;
-            }
-
-            [data-chatgpt-custom-ui-config-panel="true"] button[type="submit"] {
-                background: #10a37f;
-                border-color: #10a37f;
-            }
-        `;
-
-        panel.appendChild(style);
-        document.documentElement.appendChild(panel);
-
-        panel.addEventListener("click", event => {
-            if (event.target === panel) {
-                panel.remove();
-            }
-        });
-
-        panel.querySelector("[data-action='close']").addEventListener("click", () => {
-            panel.remove();
-        });
-
-        panel.querySelector("[data-action='reset']").addEventListener("click", resetUserConfig);
-
-        panel.querySelector("[data-action='copy-config']").addEventListener("click", () => {
-            copyCurrentPanelConfig(panel);
-        });
-
-        panel.querySelector("[data-action='download-config']").addEventListener("click", () => {
-            downloadCurrentPanelConfig(panel);
-        });
-
-        panel.querySelectorAll("input[type='color'][data-color-key]").forEach(colorInput => {
-            colorInput.addEventListener("input", () => {
-                enableColorInput(panel, colorInput.dataset.colorKey);
+        shadow.querySelector("nav").addEventListener("click", event => {
+            const tab = event.target.closest("[data-view]");
+            if (!tab) return;
+            const view = tab.dataset.view;
+            workspace.dataset.view = view;
+            shadow.querySelectorAll("nav button").forEach(button => {
+                button.setAttribute("aria-pressed", String(button === tab));
             });
-
-            colorInput.addEventListener("change", () => {
-                enableColorInput(panel, colorInput.dataset.colorKey);
+            shadow.querySelectorAll("[data-section]").forEach(section => {
+                section.hidden = section.dataset.section !== view;
             });
+            preview.hidden = view !== "layout" && view !== "colors";
+            workspace.scrollTop = 0;
+            cancelResetConfirmation();
         });
 
-        panel.querySelector("form").addEventListener("submit", event => {
-            event.preventDefault();
+        form.addEventListener("submit", event => event.preventDefault());
+        form.addEventListener("input", event => {
+            const input = event.target;
+            if (!(input instanceof HTMLInputElement)) return;
+            cancelResetConfirmation();
+            const key = input.dataset.color ?? input.name;
+            if (!Object.hasOwn(DEFAULT_CONFIG, key)) return;
 
-            if (!event.currentTarget.reportValidity()) return;
-
-            const nextConfig = readConfigFromForm(event.currentTarget);
-            if (!saveUserConfig(nextConfig)) {
-                alert("配置保存失败，请检查脚本管理器权限。");
+            if (isColorConfigKey(key)) {
+                const hex = form.elements.namedItem(key);
+                const enabled = form.elements.namedItem(`${key}Enabled`);
+                const picker = form.querySelector(`[data-color="${key}"][type="color"]`);
+                if (input === picker) {
+                    hex.value = picker.value;
+                    enabled.checked = true;
+                }
+                hex.disabled = !enabled.checked;
+                if (enabled.checked && !isValidColorValue(hex.value)) {
+                    hex.setAttribute("aria-invalid", "true");
+                    notify("请输入六位十六进制色值，例如 #334cba。", true);
+                    return;
+                }
+                hex.removeAttribute("aria-invalid");
+                if (enabled.checked) picker.value = hex.value;
+                updateSettings({ ...USER_CONFIG, [key]: enabled.checked ? hex.value : "" });
                 return;
             }
 
-            alert("配置已保存，页面将刷新后生效。");
-            location.reload();
+            if (!input.validity.valid) {
+                input.setAttribute("aria-invalid", "true");
+                const range = input.min && input.max ? `（${input.min}–${input.max}）` : "";
+                notify(`请输入有效数值${range}。`, true);
+                return;
+            }
+            input.removeAttribute("aria-invalid");
+            const value = input.type === "checkbox" ? input.checked
+                : input.dataset.seconds !== undefined ? Math.round(input.valueAsNumber * 1000)
+                : input.valueAsNumber;
+            updateSettings({ ...USER_CONFIG, [key]: value });
+        });
+
+        shadow.querySelectorAll('[data-action="close"], [data-action="done"]').forEach(button => {
+            button.addEventListener("click", () => {
+                if (saveTimer !== null) flushSave();
+                if (!hasUnsavedConfig || button.dataset.action === "close") dialog.close();
+            });
+        });
+        retry.addEventListener("click", flushSave);
+        reset.addEventListener("click", () => {
+            if (!reset.dataset.confirm) {
+                reset.dataset.confirm = "true";
+                reset.textContent = "确认恢复默认";
+                notify("确认后将应用并保存默认设置。");
+                return;
+            }
+            cancelResetConfirmation();
+            updateSettings(DEFAULT_CONFIG);
+            fillConfigControls(form, host.dataset.theme);
+            notify(hasUnsavedConfig ? "正在保存默认设置…" : "已使用默认设置");
+        });
+
+        shadow.querySelector('[data-action="import"]').addEventListener("click", () => {
+            let parsed;
+            try {
+                parsed = JSON.parse(textarea.value);
+                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+            } catch (_) {
+                notify("无法导入，请粘贴有效的 JSON 对象。", true);
+                textarea.focus();
+                return;
+            }
+            if (!Object.keys(parsed).some(key => Object.hasOwn(DEFAULT_CONFIG, key))) {
+                notify("JSON 中没有可识别的配置项。", true);
+                return;
+            }
+            updateSettings({ ...USER_CONFIG, ...parsed });
+            fillConfigControls(form, host.dataset.theme);
+            notify(hasUnsavedConfig ? "已导入，正在保存…" : "已导入配置");
+        });
+        shadow.querySelector('[data-action="copy"]').addEventListener("click", async () => {
+            textarea.value = JSON.stringify(USER_CONFIG, null, 2);
+            try {
+                await navigator.clipboard.writeText(textarea.value);
+                notify("配置已复制");
+            } catch (_) {
+                textarea.select();
+                notify("请复制已选中的 JSON。");
+            }
+        });
+        shadow.querySelector('[data-action="download"]').addEventListener("click", () => {
+            downloadConfig();
+            notify("已下载配置");
+        });
+
+        dialog.addEventListener("close", () => {
+            if (saveTimer !== null) flushSave();
+            window.removeEventListener("pagehide", flushSave);
+            host.remove();
+            configPanelOpen = false;
+            resumeCursorAutoHide?.();
+            if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+        }, { once: true });
+        window.addEventListener("pagehide", flushSave);
+
+        fillConfigControls(form, host.dataset.theme);
+        refreshConfigPreview(preview);
+        if (hasUnsavedConfig) {
+            notify("已应用，保存失败。", true);
+            retry.hidden = false;
+        } else {
+            notify("设置已同步");
+        }
+        document.documentElement.classList.remove("tm-chatgpt-cursor-hidden");
+        configPanelOpen = true;
+        document.body.appendChild(host);
+        dialog.showModal();
+    }
+
+    function renderConfigField([key, label, unit, description]) {
+        const caption = `<span>${label}${description ? `<small id="${key}-description">${description}</small>` : ""}</span>`;
+        if (typeof DEFAULT_CONFIG[key] === "boolean") {
+            return `<label class="row">${caption}<input class="switch" name="${key}" type="checkbox"
+                role="switch" aria-label="${label}" ${description ? `aria-describedby="${key}-description"` : ""}></label>`;
+        }
+        const {min, max} = CONFIG_NUMBER_LIMITS[key];
+        const scale = unit === "秒" ? 1000 : 1;
+        return `<label class="row">${caption}<span class="number">
+            <input name="${key}" type="number" step="any" min="${min / scale}" max="${max / scale}"
+                ${scale === 1000 ? "data-seconds" : ""} required aria-label="${label}">
+            <span class="unit" aria-hidden="true">${unit}</span>
+        </span></label>`;
+    }
+
+    function renderColorField([key, label]) {
+        return `<div class="row">
+            <label for="${key}">${label}</label>
+            <span class="color-controls">
+                <input class="switch" name="${key}Enabled" type="checkbox" role="switch" data-color="${key}" aria-label="自定义${label}">
+                <input type="color" data-color="${key}" aria-label="选取${label}">
+                <input class="hex" id="${key}" name="${key}" type="text" autocomplete="off" spellcheck="false" maxlength="7">
+            </span>
+        </div>`;
+    }
+
+    function fillConfigControls(form, theme) {
+        for (const [key, value] of Object.entries(USER_CONFIG)) {
+            const input = form.elements.namedItem(key);
+            if (!input) continue;
+            input.removeAttribute("aria-invalid");
+            if (isColorConfigKey(key)) {
+                const enabled = Boolean(value);
+                input.disabled = !enabled;
+                input.value = value || (theme === "dark" ? "#edf1fb" : "#151b28");
+                form.elements.namedItem(`${key}Enabled`).checked = enabled;
+                form.querySelector(`[data-color="${key}"][type="color"]`).value = input.value;
+            } else if (input.type === "checkbox") {
+                input.checked = value;
+            } else {
+                input.value = input.dataset.seconds !== undefined ? value / 1000 : value;
+            }
+        }
+        syncConfigAvailability(form);
+    }
+
+    function syncConfigAvailability(form) {
+        form.querySelectorAll("[data-depends]").forEach(group => {
+            group.disabled = !form.elements.namedItem(group.dataset.depends).checked;
         });
     }
 
-    function enableColorInput(panel, key) {
-        const checkbox =
-            panel.querySelector(`input[name="${key}Enabled"]`);
-
-        if (!checkbox) return;
-
-        checkbox.checked = true;
-    }
-
-    function readConfigFromForm(form) {
-        const formData = new FormData(form);
-        const nextConfig = {};
-
-        for (const [key, defaultValue] of Object.entries(DEFAULT_CONFIG)) {
-            const value = formData.get(key);
-
-            if (isColorConfigKey(key)) {
-                nextConfig[key] =
-                    formData.get(`${key}Enabled`) === "on"
-                        ? normalizeColorValue(value)
-                        : "";
-
-                continue;
-            }
-
-            if (typeof defaultValue === "number") {
-                nextConfig[key] =
-                    clampConfigNumber(
-                        key,
-                        parseConfigNumber(value, defaultValue)
-                    );
-
-                continue;
-            }
-
-            if (typeof defaultValue === "boolean") {
-                nextConfig[key] =
-                    formData.get(key) === "on";
-
-                continue;
-            }
-
-            nextConfig[key] =
-                String(value);
-        }
-
-        return nextConfig;
-    }
-
-    function getCurrentPanelConfigText(panel) {
-        const form = panel.querySelector("form");
-        const currentConfig = readConfigFromForm(form);
-        return JSON.stringify(currentConfig, null, 4);
-    }
-
-    async function copyCurrentPanelConfig(panel) {
-        const configText = getCurrentPanelConfigText(panel);
-        await copyTextToClipboard(configText);
-    }
-
-    function downloadCurrentPanelConfig(panel) {
-        const configText = getCurrentPanelConfigText(panel);
-
-        downloadTextFile(
-            "chatgpt-custom-ui-config.json",
-            configText
-        );
-
-        alert("当前配置已下载为 JSON 文件。");
-    }
-
-    async function copyTextToClipboard(text) {
-        try {
-            await navigator.clipboard.writeText(text);
-            alert("当前配置已复制到剪贴板。");
-        }
-
-        catch (error) {
-            window.prompt(
-                "浏览器没有允许自动复制，请手动复制下面的 JSON：",
-                text
-            );
+    function refreshConfigPreview(preview) {
+        for (const [key, value] of Object.entries({
+            size: `${USER_CONFIG.messageFontSize}px`,
+            line: USER_CONFIG.messageLineHeight,
+            heading: `${USER_CONFIG.h2Size}px`,
+            code: `${USER_CONFIG.codeFontSize}px`,
+            bubble: `${USER_CONFIG.userBubbleMaxWidth}%`,
+            "user-size": `${USER_CONFIG.userMessageFontSize}px`,
+            "user-line": USER_CONFIG.userMessageLineHeight,
+            text: USER_CONFIG.assistantTextColor || "var(--text)",
+            bold: USER_CONFIG.assistantBoldColor || "currentColor",
+            "heading-color": USER_CONFIG.assistantH2Color || "currentColor",
+            user: USER_CONFIG.userTextColor || "var(--text)"
+        })) {
+            preview.style.setProperty(`--sample-${key}`, value);
         }
     }
 
-    function downloadTextFile(filename, text) {
-        const blob = new Blob(
-            [text],
-            {
-                type: "application/json;charset=utf-8"
-            }
-        );
-
-        const url =
-            URL.createObjectURL(blob);
-
-        const link =
-            document.createElement("a");
-
+    function downloadConfig() {
+        const blob = new Blob([JSON.stringify(USER_CONFIG, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
         link.href = url;
-        link.download = filename;
-        link.style.display = "none";
-
-        document.body.appendChild(link);
+        link.download = "chatgpt-custom-ui-config.json";
         link.click();
-        link.remove();
-
-        window.setTimeout(
-            () => {
-                URL.revokeObjectURL(url);
-            },
-            1000
-        );
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function createConfigFieldsHtml() {
-        const groups = [
-            {
-                title: "页面宽度",
-                fields: [
-                    ["contentWidth", "主界面宽度", "px"],
-                    ["composerWidth", "输入框宽度", "px"],
-                    ["userBubbleMaxWidth", "用户气泡宽度", "%"]
-                ]
-            },
-            {
-                title: "字体大小",
-                fields: [
-                    ["messageFontSize", "回复正文字体", "px"],
-                    ["messageLineHeight", "回复正文行距", "倍"],
-                    ["quizOptionFontSize", "交互题选项字体", "px"],
-                    ["inputFontSize", "输入框字体", "px"],
-                    ["codeFontSize", "代码字体", "px"],
-                    ["h1Size", "一级标题", "px"],
-                    ["h2Size", "二级标题", "px"],
-                    ["h3Size", "三级标题", "px"],
-                    ["userMessageFontSize", "用户提问字体", "px"],
-                    ["userMessageLineHeight", "用户提问行距", "倍"]
-                ]
-            },
-            {
-                title: "颜色设置",
-                fields: [
-                    ["assistantTextColor", "回复正文颜色", "颜色"],
-                    ["assistantBoldColor", "回复加粗颜色", "颜色"],
-                    ["assistantH1Color", "一级标题颜色", "颜色"],
-                    ["assistantH2Color", "二级标题颜色", "颜色"],
-                    ["assistantH3Color", "三级标题颜色", "颜色"],
-                    ["userTextColor", "用户提问颜色", "颜色"]
-                ]
-            },
-            {
-                title: "右上角按钮",
-                fields: [
-                    ["topRightActionsHoverReveal", "右上角按钮透明悬停显示", "开关"]
-                ]
-            },
-            {
-                title: "输入框自动隐藏",
-                fields: [
-                    ["composerTriggerHeight", "底部触发距离", "px"],
-                    ["composerTransitionTime", "动画时间", "ms"],
-                    ["composerHideTranslateY", "隐藏下移距离", "px"],
-                    ["composerInitialHideDelay", "初始化延迟", "ms"],
-                    ["composerMaxParentLevels", "查找父级层数", "层"],
-                    ["composerScrollLockFrames", "滚动锁定帧数", "帧"]
-                ]
-            },
-            {
-                title: "底部箭头",
-                fields: [
-                    ["bottomArrowEnabled", "显示底部箭头", "开关"],
-                    ["bottomArrowHideDelay", "隐藏延迟", "ms"],
-                    ["bottomArrowFadeDuration", "淡入淡出时间", "ms"],
-                    ["bottomArrowBottomThreshold", "底部容差", "px"],
-                    ["bottomArrowInitialDelay", "初始化延迟", "ms"],
-                    ["bottomArrowMouseMoveThreshold", "鼠标移动阈值", "px"]
-                ]
-            },
-            {
-                title: "鼠标隐藏",
-                fields: [
-                    ["cursorHideDelay", "隐藏延迟", "ms"],
-                    ["cursorMoveThreshold", "移动阈值", "px"]
-                ]
-            }
-        ];
-
-        return groups.map(group => `
-            <fieldset>
-                <legend>${escapeHtml(group.title)}</legend>
-                ${group.fields.map(([key, label, unit]) => createConfigFieldHtml(key, label, unit)).join("")}
-            </fieldset>
-        `).join("");
-    }
-
-    function createConfigFieldHtml(key, label, unit) {
-        const value =
-            USER_CONFIG[key] ??
-            DEFAULT_CONFIG[key];
-
-        if (isColorConfigKey(key)) {
-            return createColorConfigFieldHtml(key, label, value);
-        }
-
-        if (typeof DEFAULT_CONFIG[key] === "boolean") {
-            return createBooleanConfigFieldHtml(key, label, value);
-        }
-
-        const type =
-            typeof DEFAULT_CONFIG[key] === "number"
-                ? "number"
-                : "text";
-
-        const inputStep =
-            Number.isInteger(DEFAULT_CONFIG[key])
-                ? "1"
-                : "any";
-
-        const limits =
-            CONFIG_NUMBER_LIMITS[key];
-
-        const rangeAttributes =
-            type === "number" && limits
-                ? ` min="${limits.min}" max="${limits.max}"`
-                : "";
-
-        return `
-            <label>
-                <span>${escapeHtml(label)}</span>
-                <span class="tm-cui-input-wrap">
-                    <input name="${escapeHtml(key)}" type="${type}" step="${inputStep}"${rangeAttributes}${type === "number" ? " required" : ""} value="${escapeHtml(String(value))}">
-                    <span class="tm-cui-unit">${escapeHtml(unit)}</span>
-                </span>
-            </label>
-        `;
-    }
-
-    function createColorConfigFieldHtml(key, label, value) {
-        const enabled =
-            isValidColorValue(value);
-
-        const colorValue =
-            enabled
-                ? value
-                : document.documentElement.classList.contains("dark")
-                    ? "#ffffff"
-                    : "#0d0d0d";
-
-        return `
-            <div class="tm-cui-config-row">
-                <span>${escapeHtml(label)}</span>
-                <span class="tm-cui-color-wrap">
-                    <label class="tm-cui-color-toggle">
-                        <input class="tm-cui-color-enabled" name="${escapeHtml(key)}Enabled" type="checkbox" ${enabled ? "checked" : ""}>
-                        启用
-                    </label>
-                    <input name="${escapeHtml(key)}" data-color-key="${escapeHtml(key)}" type="color" value="${escapeHtml(colorValue)}">
-                    <span class="tm-cui-unit">启用后覆盖</span>
-                </span>
-            </div>
-        `;
-    }
-
-    function createBooleanConfigFieldHtml(key, label, value) {
-        return `
-            <div class="tm-cui-config-row">
-                <span>${escapeHtml(label)}</span>
-                <span class="tm-cui-switch-wrap">
-                    <label class="tm-cui-color-toggle">
-                        <input class="tm-cui-color-enabled" name="${escapeHtml(key)}" type="checkbox" ${value ? "checked" : ""}>
-                        启用
-                    </label>
-                    <span class="tm-cui-unit">${DEFAULT_CONFIG[key] ? "默认开启" : "默认关闭"}</span>
-                </span>
-            </div>
-        `;
-    }
+    registerConfigMenu();
 
     function isColorConfigKey(key) {
         return key.endsWith("Color");
@@ -803,36 +859,79 @@
         );
     }
 
-    function escapeHtml(value) {
-        return String(value ?? "")
-            .replaceAll("&", "&amp;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll("\"", "&quot;")
-            .replaceAll("'", "&#039;");
-    }
-
-
-
+    const layoutVariables = {
+        contentWidth: ["--chatgpt-content-width", "px"],
+        composerWidth: ["--chatgpt-composer-width", "px"],
+        userBubbleMaxWidth: ["--chatgpt-user-bubble-max-width", "%"],
+        messageFontSize: ["--chatgpt-message-font-size", "px"],
+        messageLineHeight: ["--chatgpt-message-line-height", ""],
+        quizOptionFontSize: ["--chatgpt-quiz-option-font-size", "px"],
+        inputFontSize: ["--chatgpt-input-font-size", "px"],
+        codeFontSize: ["--chatgpt-code-font-size", "px"],
+        h1Size: ["--chatgpt-h1-size", "px"],
+        h2Size: ["--chatgpt-h2-size", "px"],
+        h3Size: ["--chatgpt-h3-size", "px"],
+        userMessageFontSize: ["--chatgpt-user-message-font-size", "px"],
+        userMessageLineHeight: ["--chatgpt-user-message-line-height", ""]
+    };
+    const motionVariables = {
+        composerTransitionTime: ["--chatgpt-composer-transition", "ms"],
+        composerHideTranslateY: ["--chatgpt-composer-hide-translate", "px"],
+        bottomArrowFadeDuration: ["--chatgpt-arrow-fade", "ms"]
+    };
+    const configuredColorStyle = document.createElement("style");
+    configuredColorStyle.setAttribute("data-tm-chatgpt-configured-colors", "true");
     applyUserConfigCssVariables();
     injectConfiguredColorCss();
 
     function applyUserConfigCssVariables() {
         const rootStyle = document.documentElement.style;
+        for (const [key, [variable, unit]] of Object.entries({ ...layoutVariables, ...motionVariables })) {
+            rootStyle.setProperty(variable, `${USER_CONFIG[key]}${unit}`);
+        }
+    }
 
-        rootStyle.setProperty("--chatgpt-content-width", `${USER_CONFIG.contentWidth}px`);
-        rootStyle.setProperty("--chatgpt-composer-width", `${USER_CONFIG.composerWidth}px`);
-        rootStyle.setProperty("--chatgpt-message-font-size", `${USER_CONFIG.messageFontSize}px`);
-        rootStyle.setProperty("--chatgpt-message-line-height", String(USER_CONFIG.messageLineHeight));
-        rootStyle.setProperty("--chatgpt-quiz-option-font-size", `${USER_CONFIG.quizOptionFontSize}px`);
-        rootStyle.setProperty("--chatgpt-input-font-size", `${USER_CONFIG.inputFontSize}px`);
-        rootStyle.setProperty("--chatgpt-code-font-size", `${USER_CONFIG.codeFontSize}px`);
-        rootStyle.setProperty("--chatgpt-h1-size", `${USER_CONFIG.h1Size}px`);
-        rootStyle.setProperty("--chatgpt-h2-size", `${USER_CONFIG.h2Size}px`);
-        rootStyle.setProperty("--chatgpt-h3-size", `${USER_CONFIG.h3Size}px`);
-        rootStyle.setProperty("--chatgpt-user-message-font-size", `${USER_CONFIG.userMessageFontSize}px`);
-        rootStyle.setProperty("--chatgpt-user-message-line-height", String(USER_CONFIG.userMessageLineHeight));
-        rootStyle.setProperty("--chatgpt-user-bubble-max-width", `${USER_CONFIG.userBubbleMaxWidth}%`);
+    function getReadingAnchor() {
+        const scroller = document.querySelector('[data-tm-chatgpt-scroller="true"]') || document.scrollingElement;
+        if (!scroller) return null;
+        const top = Math.max(0, scroller.getBoundingClientRect().top);
+        const readingLine = top + 75;
+        const containsLine = element => {
+            const rect = element.getBoundingClientRect();
+            return rect.height > 0 && rect.top <= readingLine && rect.bottom > readingLine;
+        };
+        const turn = Array.from(scroller.querySelectorAll("[data-turn-key], main article")).find(containsLine);
+        if (!turn) return null;
+        const anchor = Array.from(turn.querySelectorAll("p, h1, h2, h3, pre, table")).find(containsLine) || turn;
+        return { scroller, anchor, top: anchor.getBoundingClientRect().top };
+    }
+
+    function applyConfigChanges(settings) {
+        const next = normalizeConfig(settings);
+        const changes = Object.keys(next).filter(key => next[key] !== USER_CONFIG[key]);
+        if (!changes.length) return false;
+
+        const affectsLayout = changes.some(key => Object.hasOwn(layoutVariables, key));
+        const reading = affectsLayout ? getReadingAnchor() : null;
+        Object.assign(USER_CONFIG, next);
+        if (affectsLayout || changes.some(key => Object.hasOwn(motionVariables, key))) applyUserConfigCssVariables();
+        if (changes.some(isColorConfigKey)) injectConfiguredColorCss();
+        if (affectsLayout) {
+            scheduleHistoryHeightGuard();
+            if (reading?.anchor.isConnected) {
+                const offset = reading.anchor.getBoundingClientRect().top - reading.top;
+                if (Math.abs(offset) > 1) reading.scroller.scrollTop += offset;
+            }
+        }
+        const changedKeys = new Set(changes);
+        for (const handler of configChangeHandlers) handler(changedKeys);
+        return true;
+    }
+
+    function getComposerTriggerHeight() {
+        return USER_CONFIG.composerAutoHideEnabled
+            ? Math.min(window.innerHeight / 2, Math.max(1, USER_CONFIG.composerTriggerHeight))
+            : 0;
     }
 
     function injectConfiguredColorCss() {
@@ -892,12 +991,12 @@
             scopedSelectors(userScopes, ["", "p", "a", "span"])
         );
 
-        if (rules.length === 0) return;
-
-        const style = document.createElement("style");
-        style.setAttribute("data-tm-chatgpt-configured-colors", "true");
-        style.textContent = rules.join("\n\n");
-        document.documentElement.appendChild(style);
+        if (!rules.length) {
+            configuredColorStyle.remove();
+            return;
+        }
+        configuredColorStyle.textContent = rules.join("\n\n");
+        if (!configuredColorStyle.isConnected) document.documentElement.appendChild(configuredColorStyle);
     }
 
     function addColorRule(rules, color, selector) {
@@ -1395,69 +1494,6 @@
 
 
     /*
-     * 具体对话页：
-     * 鼠标距离浏览器底部多少像素以内时显示输入框。
-     *
-     * 80  = 比较靠下
-     * 100 = 当前推荐
-     * 120 = 更容易触发
-     * 150 = 很容易触发
-     *
-     * 首页不受这个参数影响：
-     * 首页输入框始终显示。
-     */
-    const TRIGGER_HEIGHT = USER_CONFIG.composerTriggerHeight;
-
-
-    /*
-     * 输入框显示 / 隐藏动画时间。
-     * 单位：毫秒。
-     */
-    const TRANSITION_TIME = USER_CONFIG.composerTransitionTime;
-
-
-    /*
-     * 输入框隐藏时视觉向下移动多少像素。
-     *
-     * 这里只使用 transform，
-     * 不改变正文布局高度。
-     */
-    const HIDE_TRANSLATE_Y = USER_CONFIG.composerHideTranslateY;
-
-
-    /*
-     * 页面加载后再次初始化的延迟。
-     */
-    const INITIAL_HIDE_DELAY = USER_CONFIG.composerInitialHideDelay;
-
-
-    /*
-     * 从 composer 向外最多检查多少层。
-     *
-     * 用于寻找底部 Dock / 背景 / 渐变层。
-     */
-    const MAX_PARENT_LEVELS = USER_CONFIG.composerMaxParentLevels;
-
-
-    /*
-     * ChatGPT 2026-10 的新版页面在 composer 与真正的 sticky Dock
-     * 之间又增加了多层 wrapper。用户设置里的旧默认值 10 仍用于兼容，
-     * 但结构识别必须至少检查 24 层，否则最外层的 ::before 渐变不会被
-     * 标记，输入框隐藏后会在页面底部留下大块黑色阴影。
-     */
-    const STRUCTURE_SCAN_LIMIT = MAX_PARENT_LEVELS;
-
-
-    /*
-     * 输入框状态变化以后，
-     * 连续多少帧恢复滚动位置。
-     *
-     * 用于降低回复末尾的正文上下跳动。
-     */
-    const SCROLL_LOCK_FRAMES = USER_CONFIG.composerScrollLockFrames;
-
-
-    /*
      * 要永久删除的免责声明。
      */
     const DISCLAIMER_TEXT =
@@ -1560,7 +1596,7 @@
      */
     function shouldAutoHideComposer() {
 
-        return isConversationPage();
+        return USER_CONFIG.composerAutoHideEnabled && isConversationPage();
     }
 
 
@@ -1601,7 +1637,7 @@
                 !important;
 
             transform:
-                translateY(${HIDE_TRANSLATE_Y}px)
+                translateY(var(--chatgpt-composer-hide-translate))
                 !important;
 
             pointer-events:
@@ -1613,9 +1649,9 @@
                 !important;
 
             transition:
-                opacity ${TRANSITION_TIME}ms ease,
-                transform ${TRANSITION_TIME}ms ease,
-                visibility 0s linear ${TRANSITION_TIME}ms
+                opacity var(--chatgpt-composer-transition) ease,
+                transform var(--chatgpt-composer-transition) ease,
+                visibility 0s linear var(--chatgpt-composer-transition)
                 !important;
         }
 
@@ -1645,8 +1681,8 @@
                 !important;
 
             transition:
-                opacity ${TRANSITION_TIME}ms ease,
-                transform ${TRANSITION_TIME}ms ease,
+                opacity var(--chatgpt-composer-transition) ease,
+                transform var(--chatgpt-composer-transition) ease,
                 visibility 0s linear 0s
                 !important;
         }
@@ -3046,7 +3082,7 @@
     function lockScrollPosition(
         state,
         remainingFrames =
-            SCROLL_LOCK_FRAMES,
+            USER_CONFIG.composerScrollLockFrames,
         generation =
             null
     ) {
@@ -3273,29 +3309,12 @@
             window.innerHeight -
             clientY;
 
-        if (distanceToBottom > TRIGGER_HEIGHT) {
+        if (distanceToBottom > getComposerTriggerHeight()) {
             composerRevealSuppressed = false;
             return;
         }
 
-        if (composerRevealSuppressed) return;
-
-
-        /*
-         * 单向 reveal：
-         * 仅在鼠标进入底部触发区域时显示 composer。
-         *
-         * 鼠标离开触发区域、移动到正文或页面顶部，
-         * 都不能隐藏 composer —— mousemove
-         * 只有显示 composer 的权限。
-         */
-        if (
-            distanceToBottom <=
-            TRIGGER_HEIGHT
-        ) {
-
-            showComposer();
-        }
+        if (!composerRevealSuppressed) showComposer();
     }
 
 
@@ -3487,7 +3506,7 @@
             element
             &&
             level <
-            STRUCTURE_SCAN_LIMIT
+            USER_CONFIG.composerMaxParentLevels
         ) {
 
             if (
@@ -3759,7 +3778,7 @@
             element
             &&
             level <
-            STRUCTURE_SCAN_LIMIT
+            USER_CONFIG.composerMaxParentLevels
         ) {
 
             if (
@@ -3983,7 +4002,7 @@
 
         const target = event.target instanceof Element
             ? event.target : event.target?.parentElement;
-        if (!target) return;
+        if (!target || target.closest(CONFIG_PANEL_SELECTOR)) return;
 
         const composer = getComposer();
         if (!composer || !composer.isConnected) return;
@@ -4293,6 +4312,11 @@
     removeCookiePreferences();
 
 
+    configChangeHandlers.push(changes => {
+        if (changes.has("composerAutoHideEnabled")) updatePageState();
+        if (changes.has("composerMaxParentLevels")) setupComposer();
+    });
+
     showComposer();
     setupComposer();
 
@@ -4315,7 +4339,7 @@
             updatePageState();
 
         },
-        INITIAL_HIDE_DELAY
+        USER_CONFIG.composerInitialHideDelay
     );
 
 })();
@@ -4330,70 +4354,6 @@
        一、参数区
        ========================================================= */
 
-
-    const BOTTOM_ARROW_ENABLED = USER_CONFIG.bottomArrowEnabled;
-
-
-    /*
-     * 停止操作多久以后隐藏箭头。
-     *
-     * “操作”包括：
-     *
-     * - 触控板上下滑
-     * - 鼠标滚轮
-     * - 鼠标移动
-     *
-     * 单位：毫秒
-     *
-     * 推荐：
-     *
-     * 300 = 很快消失
-     * 500 = 推荐
-     * 700 = 稍微停留久一点
-     * 1000 = 停留 1 秒
-     */
-    const HIDE_DELAY = USER_CONFIG.bottomArrowHideDelay;
-
-
-    /*
-     * 箭头淡入 / 淡出动画时间。
-     *
-     * 单位：毫秒
-     */
-    const FADE_DURATION = USER_CONFIG.bottomArrowFadeDuration;
-
-
-    /*
-     * 判断“已经到最底部”的容差。
-     *
-     * 因为浏览器滚动值可能存在小数误差，
-     * 所以不用严格等于 0。
-     */
-    const BOTTOM_THRESHOLD = USER_CONFIG.bottomArrowBottomThreshold;
-
-
-    /*
-     * 页面加载以后多久初始化。
-     *
-     * 单位：毫秒
-     */
-    const INITIAL_DELAY = USER_CONFIG.bottomArrowInitialDelay;
-
-
-    /*
-     * 鼠标移动多少像素以后，
-     * 才认为是真正发生了鼠标移动。
-     *
-     * 这样可以避免鼠标非常轻微的抖动
-     * 一直刷新隐藏计时器。
-     *
-     * 推荐：
-     *
-     * 0 = 任何移动都算
-     * 2 = 推荐
-     * 4 = 稍微明显移动才算
-     */
-    const MOUSE_MOVE_THRESHOLD = USER_CONFIG.bottomArrowMouseMoveThreshold;
 
     /*
      * 鼠标移动事件可能非常密集。
@@ -4509,8 +4469,8 @@
             translate: 0 calc(-1 * var(--tm-scroll-arrow-lift, 48px)) !important;
 
             transition:
-                opacity ${FADE_DURATION}ms ease,
-                visibility ${FADE_DURATION}ms ease
+                opacity var(--chatgpt-arrow-fade) ease,
+                visibility var(--chatgpt-arrow-fade) ease
                 !important;
         }
 
@@ -4523,7 +4483,7 @@
         [data-tm-scroll-bottom-button="true"] svg {
 
             transition:
-                transform ${FADE_DURATION}ms ease
+                transform var(--chatgpt-arrow-fade) ease
                 !important;
         }
 
@@ -4535,7 +4495,7 @@
                 inline-block;
 
             transition:
-                transform ${FADE_DURATION}ms ease
+                transform var(--chatgpt-arrow-fade) ease
                 !important;
         }
 
@@ -4901,7 +4861,7 @@
             distanceToBottom !== null
             &&
             distanceToBottom <=
-                BOTTOM_THRESHOLD
+                USER_CONFIG.bottomArrowBottomThreshold
         );
     }
 
@@ -4949,7 +4909,7 @@
             distanceToTop !== null
             &&
             distanceToTop <=
-                BOTTOM_THRESHOLD
+                USER_CONFIG.bottomArrowBottomThreshold
         );
     }
 
@@ -5471,7 +5431,7 @@
     /* ---------------------------------------------------------
        disabled 模式辅助函数
 
-       用户关闭底部箭头（BOTTOM_ARROW_ENABLED === false）时，
+       用户关闭底部箭头（USER_CONFIG.bottomArrowEnabled === false）时，
        这些函数负责：
 
        1. 用稳定的原生属性优先识别按钮
@@ -6010,7 +5970,7 @@
      */
     function disableAllScrollBottomButtons() {
 
-        if (BOTTOM_ARROW_ENABLED) {
+        if (USER_CONFIG.bottomArrowEnabled) {
 
             return;
         }
@@ -6281,7 +6241,7 @@
      * 加回上次位移以测量原生位置，避免多次刷新造成累计上移。
      */
     function positionScrollArrow(button) {
-        if (!button || !BOTTOM_ARROW_ENABLED) return;
+        if (!button || !USER_CONFIG.bottomArrowEnabled) return;
 
         const rect = button.getBoundingClientRect();
         if (rect.height <= 0) return;
@@ -6295,7 +6255,7 @@
             ? footer.getBoundingClientRect().top
             : window.innerHeight;
         const safeBottom = Math.min(
-            window.innerHeight - USER_CONFIG.composerTriggerHeight - 32,
+            window.innerHeight - getComposerTriggerHeight() - 32,
             footerTop - 48
         );
         const lift = Math.max(0, nativeBottom - safeBottom);
@@ -6501,7 +6461,7 @@
             );
 
 
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 disableScrollBottomButton(
                     currentButton
@@ -6569,7 +6529,7 @@
         );
 
 
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
 
             disableScrollBottomButton(
                 button
@@ -6702,7 +6662,7 @@
          * disableAllScrollBottomButtons 负责，
          * 这里不做任何事。
          */
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
 
             return;
         }
@@ -6798,7 +6758,7 @@
          * 用户关闭底部箭头：
          * 不需要任何自动隐藏计时。
          */
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
 
             return;
         }
@@ -6822,7 +6782,7 @@
                     hideButton();
 
                 },
-                HIDE_DELAY
+                USER_CONFIG.bottomArrowHideDelay
             );
     }
 
@@ -6839,7 +6799,7 @@
          * 用户关闭底部箭头：
          * 任何滚动都不应该触发 show 行为。
          */
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
 
             return;
         }
@@ -6885,7 +6845,7 @@
 
     function handleUpwardScroll() {
 
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
 
             return;
         }
@@ -6919,7 +6879,7 @@
 
 
     function handleMouseActivity() {
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
             return;
         }
 
@@ -6975,7 +6935,7 @@
          * 用户关闭底部箭头：
          * 不需要处理任何滚动显示逻辑。
          */
-        if (!BOTTOM_ARROW_ENABLED) {
+        if (!USER_CONFIG.bottomArrowEnabled) {
 
             return;
         }
@@ -7002,7 +6962,7 @@
         /* 滚到底部：立刻隐藏。 */
         if (
             distanceToBottom <=
-                BOTTOM_THRESHOLD
+                USER_CONFIG.bottomArrowBottomThreshold
         ) {
 
             lastScrollDirection =
@@ -7078,7 +7038,7 @@
              * 连滚动容器都不用找，
              * 直接跳过所有显示逻辑。
              */
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 return;
             }
@@ -7129,7 +7089,7 @@
         "wheel",
         event => {
 
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 return;
             }
@@ -7179,7 +7139,7 @@
             /*
              * 禁用态不读取坐标，也不创建鼠标活动定时器。
              */
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 return;
             }
@@ -7234,10 +7194,10 @@
              */
             if (
                 deltaX <
-                    MOUSE_MOVE_THRESHOLD
+                    USER_CONFIG.bottomArrowMouseMoveThreshold
                 &&
                 deltaY <
-                    MOUSE_MOVE_THRESHOLD
+                    USER_CONFIG.bottomArrowMouseMoveThreshold
             ) {
 
                 return;
@@ -7259,7 +7219,7 @@
         "mouseleave",
         () => {
 
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 return;
             }
@@ -7302,7 +7262,7 @@
         "keydown",
         event => {
 
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 return;
             }
@@ -7391,7 +7351,7 @@
              * 避免出现
              * “先显示 0.5～2.5 秒再消失”的闪现。
              */
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 processAddedNodes(
                     mutationRecords
@@ -7546,7 +7506,7 @@
      * 之后新增的按钮交给 MutationObserver
      * 的 addedNodes 即时处理。
      */
-    if (!BOTTOM_ARROW_ENABLED) {
+    if (!USER_CONFIG.bottomArrowEnabled) {
 
         disableAllScrollBottomButtons();
     }
@@ -7581,7 +7541,7 @@
              * - 属性更新但没有新增节点的按钮
              * - SPA 切换 conversation 后重新挂载的按钮
              */
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
                 if (document.hidden) {
                     return;
                 }
@@ -7619,7 +7579,7 @@
              * resize / SPA 布局变化后
              * 重新核对一遍所有按钮并隐藏。
              */
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 disableAllScrollBottomButtons();
 
@@ -7664,6 +7624,28 @@
        ========================================================= */
 
 
+    configChangeHandlers.push(changes => {
+        if (changes.has("bottomArrowEnabled")) {
+            cancelHideTimer();
+            lastScrollDirection = 0;
+            if (USER_CONFIG.bottomArrowEnabled) {
+                document.querySelectorAll('[data-tm-scroll-bottom-disabled="true"]').forEach(button => {
+                    button.removeAttribute("data-tm-scroll-bottom-disabled");
+                    button.classList.remove("tm-scroll-bottom-disabled");
+                });
+                setupButton(true);
+                syncScrollDirectionBaseline();
+                hideButton();
+            } else {
+                disableAllScrollBottomButtons();
+            }
+        }
+        if (changes.has("bottomArrowHideDelay") && hideTimer !== null) scheduleHide();
+        if (changes.has("composerAutoHideEnabled") || changes.has("composerTriggerHeight")) {
+            positionScrollArrow(currentButton);
+        }
+    });
+
     setTimeout(
         () => {
 
@@ -7677,7 +7659,7 @@
              * （滚动容器 / 悬停事件 / 自动隐藏计时）
              * 完全不需要运行。
              */
-            if (!BOTTOM_ARROW_ENABLED) {
+            if (!USER_CONFIG.bottomArrowEnabled) {
 
                 disableAllScrollBottomButtons();
 
@@ -7706,7 +7688,7 @@
             hideButton();
 
         },
-        INITIAL_DELAY
+        USER_CONFIG.bottomArrowInitialDelay
     );
 
 })();
@@ -7735,16 +7717,16 @@
 
     removeOldMirrorButtons();
 
-    if (!USER_CONFIG.topRightActionsHoverReveal) {
-        cleanupTopActionHoverReveal();
-        return;
-    }
-
-    injectTopActionHoverRevealStyle();
+    updateTopActionSetting();
+    configChangeHandlers.push(changes => {
+        if (changes.has("topRightActionsHoverReveal")) updateTopActionSetting();
+    });
 
     onSharedMutation(mutationRecords => {
         // 已排定的扫描会读取届时的 DOM，不必遍历等待期间的变化。
-        if (scanTimer === null && shouldScanTopActions(mutationRecords)) scheduleScan();
+        if (USER_CONFIG.topRightActionsHoverReveal && scanTimer === null && shouldScanTopActions(mutationRecords)) {
+            scheduleScan();
+        }
     });
 
     window.addEventListener("resize", scheduleScan, { passive: true });
@@ -7776,6 +7758,20 @@
         if (document.hidden) return;
         markOriginalButtons();
     }, SELF_HEAL_INTERVAL);
+
+    function updateTopActionSetting() {
+        if (USER_CONFIG.topRightActionsHoverReveal) {
+            injectTopActionHoverRevealStyle();
+            markOriginalButtons();
+            return;
+        }
+        clearTimeout(scanTimer);
+        scanTimer = null;
+        currentShareButton = null;
+        currentMoreButton = null;
+        currentTopActionFrame = null;
+        cleanupTopActionHoverReveal();
+    }
 
     function removeOldMirrorButtons() {
         document.getElementById(OLD_MIRROR_ID)?.remove();
@@ -7848,7 +7844,7 @@
     }
 
     function scheduleScan() {
-        if (scanTimer !== null) return;
+        if (!USER_CONFIG.topRightActionsHoverReveal || scanTimer !== null) return;
         scanTimer = setTimeout(() => {
             scanTimer = null;
             markOriginalButtons();
@@ -7900,6 +7896,7 @@
     }
 
     function markOriginalButtons() {
+        if (!USER_CONFIG.topRightActionsHoverReveal) return;
         clearStaleMarks();
 
         let shareButton = getLiveMarkedButton("share");
@@ -8135,8 +8132,6 @@
        原脚本 v2.0
        ========================================================= */
 
-    const HIDE_DELAY = USER_CONFIG.cursorHideDelay;
-    const MOVE_THRESHOLD = USER_CONFIG.cursorMoveThreshold;
     const HIDE_TIMER_RESTART_INTERVAL = 250;
 
     let hideTimer = null;
@@ -8170,7 +8165,7 @@
     }
 
     function hideCursor() {
-        if (isCursorHidden()) return;
+        if (configPanelOpen || !USER_CONFIG.cursorAutoHideEnabled || isCursorHidden()) return;
         document.documentElement.classList.add("tm-chatgpt-cursor-hidden");
     }
 
@@ -8181,12 +8176,17 @@
     }
 
     function restartHideTimer(force = false) {
+        if (configPanelOpen || !USER_CONFIG.cursorAutoHideEnabled) {
+            clearHideTimer();
+            return;
+        }
         const now = Date.now();
+        const restartInterval = Math.min(HIDE_TIMER_RESTART_INTERVAL, USER_CONFIG.cursorHideDelay / 4);
 
         if (
             !force &&
             hideTimer !== null &&
-            now - lastHideTimerRestartAt < HIDE_TIMER_RESTART_INTERVAL
+            now - lastHideTimerRestartAt < restartInterval
         ) {
             return;
         }
@@ -8196,7 +8196,7 @@
         hideTimer = setTimeout(() => {
             hideTimer = null;
             hideCursor();
-        }, HIDE_DELAY);
+        }, USER_CONFIG.cursorHideDelay);
     }
 
     function handlePointerMovement() {
@@ -8205,6 +8205,7 @@
     }
 
     onSharedMouseMove(event => {
+        if (configPanelOpen || !USER_CONFIG.cursorAutoHideEnabled) return;
         if (lastMouseX === null || lastMouseY === null) {
             lastMouseX = event.clientX;
             lastMouseY = event.clientY;
@@ -8214,11 +8215,11 @@
 
         const deltaX = Math.abs(event.clientX - lastMouseX);
         const deltaY = Math.abs(event.clientY - lastMouseY);
+        const threshold = USER_CONFIG.cursorMoveThreshold;
+        if (!isCursorHidden() && deltaX < threshold && deltaY < threshold) return;
 
         lastMouseX = event.clientX;
         lastMouseY = event.clientY;
-
-        if (deltaX < MOVE_THRESHOLD && deltaY < MOVE_THRESHOLD) return;
         handlePointerMovement();
     });
 
@@ -8250,6 +8251,13 @@
         lastMouseY = null;
     });
 
+    resumeCursorAutoHide = () => restartHideTimer(true);
+    configChangeHandlers.push(changes => {
+        if (changes.has("cursorAutoHideEnabled") || changes.has("cursorHideDelay")) {
+            showCursor();
+            restartHideTimer(true);
+        }
+    });
     showCursor();
     restartHideTimer(true);
 })();

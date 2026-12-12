@@ -34,13 +34,12 @@ async function computed(page, selector, property = 'fontSize') {
     return page.locator(selector).evaluate((element, property) => getComputedStyle(element)[property], property);
 }
 
-test('quiz option font is configurable, persists across reload, and preserves interactions', async () => {
+test('quiz option font updates immediately, persists across reload, and preserves interactions', async () => {
     const browser = await launchBrowser();
     try {
         const page = await browser.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
-        page.on('dialog', dialog => dialog.accept());
         await page.addInitScript(() => {
             window.GM_getValue = (key, fallback) => localStorage.getItem(key) ?? fallback;
             window.GM_setValue = (key, value) => localStorage.setItem(key, value);
@@ -63,11 +62,12 @@ test('quiz option font is configurable, persists across reload, and preserves in
         await page.evaluate(() => window.testMenus['自定义配置']());
         const input = page.locator('[data-chatgpt-custom-ui-config-panel] input[name="quizOptionFontSize"]');
         assert.equal(await input.inputValue(), '19');
+        await page.evaluate(() => { window.configPageMarker = true; });
         await input.fill('28');
-        await Promise.all([
-            page.waitForNavigation(),
-            page.locator('[data-chatgpt-custom-ui-config-panel] button[type="submit"]').click()
-        ]);
+        assert.equal(await computed(page, radio), '28px');
+        assert.equal(await page.evaluate(() => window.configPageMarker), true);
+        await page.getByRole('status').getByText('已自动保存').waitFor();
+        await page.getByRole('button', { name: '完成', exact: true }).click();
         assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('chatgptCustomUiConfig')).quizOptionFontSize), 28);
         assert.equal(await computed(page, radio), '28px');
         assert.equal(await computed(page, checkbox), '28px');
@@ -79,6 +79,8 @@ test('quiz option font is configurable, persists across reload, and preserves in
         await page.locator('#check-a').click();
         assert.equal(await page.locator('#radio-a').getAttribute('aria-checked'), 'true');
         assert.equal(await page.locator('#check-a').getAttribute('aria-checked'), 'true');
+        await page.reload();
+        assert.equal(await computed(page, radio), '28px');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
