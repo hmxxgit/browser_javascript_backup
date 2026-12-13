@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Custom UI
 // @namespace    https://gist.github.com/hmxxgit
-// @version      1.4.71
+// @version      1.4.72
 // @description  ChatGPT 自定义界面：输入框自动隐藏、底部箭头智能显示、鼠标自动隐藏等
 // @author       hmxxgit
 // @homepageURL  https://github.com/hmxxgit/browser_javascript_backup
@@ -92,7 +92,7 @@
         composerWidth: { min: 320, max: 10000 },
         userBubbleMaxWidth: { min: 20, max: 100 },
         messageFontSize: { min: 8, max: 96 },
-        messageLineHeight: { min: 0.8, max: 4 },
+        messageLineHeight: { min: 0.8, max: 4, step: 0.1 },
         quizOptionFontSize: { min: 8, max: 96 },
         mathFontSize: { min: 8, max: 96 },
         inputFontSize: { min: 8, max: 96 },
@@ -101,7 +101,7 @@
         h2Size: { min: 8, max: 160 },
         h3Size: { min: 8, max: 160 },
         userMessageFontSize: { min: 8, max: 96 },
-        userMessageLineHeight: { min: 0.8, max: 4 },
+        userMessageLineHeight: { min: 0.8, max: 4, step: 0.1 },
         composerTriggerHeight: { min: 1, max: 2000 },
         composerTransitionTime: { min: 0, max: 5000 },
         composerHideTranslateY: { min: 0, max: 1000 },
@@ -673,7 +673,10 @@
                 return;
             }
 
-            if (!input.validity.valid) {
+            // 步进按钮按固定间隔调整，仍允许键入范围内的其他小数。
+            if (input.type === "number" && (
+                !Number.isFinite(input.valueAsNumber) || input.validity.rangeUnderflow || input.validity.rangeOverflow
+            )) {
                 input.setAttribute("aria-invalid", "true");
                 const range = input.min && input.max ? `（${input.min}–${input.max}）` : "";
                 notify(`请输入有效数值${range}。`, true);
@@ -769,10 +772,10 @@
             return `<label class="row">${caption}<input class="switch" name="${key}" type="checkbox"
                 role="switch" aria-label="${label}" ${description ? `aria-describedby="${key}-description"` : ""}></label>`;
         }
-        const {min, max} = CONFIG_NUMBER_LIMITS[key];
+        const {min, max, step = "any"} = CONFIG_NUMBER_LIMITS[key];
         const scale = unit === "秒" ? 1000 : 1;
         return `<label class="row">${caption}<span class="number">
-            <input name="${key}" type="number" step="any" min="${min / scale}" max="${max / scale}"
+            <input name="${key}" type="number" step="${step}" min="${min / scale}" max="${max / scale}"
                 ${scale === 1000 ? "data-seconds" : ""} required aria-label="${label}">
             <span class="unit" aria-hidden="true">${unit}</span>
         </span></label>`;

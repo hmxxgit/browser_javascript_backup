@@ -36,6 +36,7 @@ const demo = `<!doctype html><html class="light"><head><meta charset="utf-8"><st
             ${Array.from({ length: 70 }, (_, index) => `<p id="line-${index}">内存管理示例 ${index}，这是一段用于测量字号变化和滚动位置的正文。</p>`).join('')}
         </article>
     </div>
+    <div id="user-message" data-user-message-bubble="true">提问示例</div>
     <span class="katex" id="outside-math">x</span>
     <button id="arrow" type="button" aria-label="Scroll to bottom"><svg width="16" height="16"></svg></button>
     <div id="dock" data-thread-composer-backdrop="true">
@@ -85,6 +86,21 @@ test('applies valid edits immediately, holds the reading position, and retries s
         assert.equal(await css(anchor, 'fontSize'), '29px');
         assert.ok(Math.abs((await anchor.boundingBox()).y - initial.y) <= 2);
         const input = panel.getByRole('spinbutton', { name: '回复正文字号' });
+        const replySpacing = panel.getByRole('spinbutton', { name: '回复正文行距' });
+        const userSpacing = panel.getByRole('spinbutton', { name: '提问行距' });
+        const userMessage = page.locator('#user-message');
+        await replySpacing.press('ArrowDown');
+        await userSpacing.press('ArrowDown');
+        assert.equal(await replySpacing.inputValue(), '1.4');
+        assert.equal(await userSpacing.inputValue(), '1.4');
+        assert.equal(await css(anchor, 'lineHeight'), '40.6px');
+        assert.equal(await css(userMessage, 'lineHeight'), '25.2px');
+        await replySpacing.press('ArrowUp');
+        assert.equal(await replySpacing.inputValue(), '1.5');
+        await replySpacing.fill('1.35');
+        assert.equal(await css(anchor, 'lineHeight'), '39.15px');
+        assert.equal(await replySpacing.getAttribute('aria-invalid'), null);
+
         await input.fill('200');
         assert.equal(await css(anchor, 'fontSize'), '29px');
         assert.equal(await input.getAttribute('aria-invalid'), 'true');
@@ -95,7 +111,10 @@ test('applies valid edits immediately, holds the reading position, and retries s
         await page.evaluate(() => { window.failSave = false; });
         await panel.getByRole('button', { name: '重试保存' }).click();
         await panel.getByText('已自动保存').waitFor();
-        assert.equal(await page.evaluate(() => JSON.parse(localStorage.chatgptCustomUiConfig).messageFontSize), 30);
+        const saved = await page.evaluate(() => JSON.parse(localStorage.chatgptCustomUiConfig));
+        assert.equal(saved.messageFontSize, 30);
+        assert.equal(saved.messageLineHeight, 1.35);
+        assert.equal(saved.userMessageLineHeight, 1.4);
         await page.keyboard.press('Escape');
         await panel.waitFor({ state: 'hidden' });
         assert.equal(await page.evaluate(() => document.activeElement.id), 'open-settings');
